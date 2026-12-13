@@ -498,7 +498,7 @@ class Game:
         Call only when self.debug == True to keep performance stable."""
 
         # --- Grid overlay ---
-        draw_grid(self)
+        # draw_grid(self)
 
         # --- Player rectangles ---
         rect = pygame.Rect(

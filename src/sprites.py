@@ -850,19 +850,22 @@ class Enemy(Mobile_sprite):
         self.spawn_pos = vec(x, y)
 
         self.current_animation = game.mobile_sprite_images[self.refkey]
-        self.refresh_rate = 0.2 # rate animation changes slide (0.5 - changes twice per second)
+        self.refresh_rate = 0.2  # rate animation changes slide (0.5 - changes twice per second)
 
         # initialise target position and target_vector
-        self.target_buffer = 2 * self.game.map.tilesize
+        self.target_buffer = 2 * self.game.map.tilesize  # buffer zone which Mobs target rather than a single point
         self.target = vec(self.pos.x, self.pos.y)
         self.target_vec = self.pos - self.target
 
         # Set modes
         self.modes = {
             "passive": True,
-            "aggressive": False,
+            "chasing": False,
             "attack": False
         }
+
+        # # Control variables
+        # self.chasing_sprite = False  # mob is currently chasing other sprite
 
         Enemy.num_of_mobs += 1
 
@@ -881,13 +884,17 @@ class Enemy(Mobile_sprite):
         if hits:
              self.vel[axis] *= -1 / 2  # bounce off walls
 
-    def get_sprite_target(self, sprite):
-        """Switch target to player if within chase radius and unobstructed."""
-        # player_vec = sprite.pos - self.pos
-        if (sprite.pos - self.pos).length_squared() < self.target_player_rad ** 2:
-            self.set_mode(self.modes, "aggressive")
-            self.target = vec(sprite.pos.x, sprite.pos.y)
-            return True
+    def chase_sprite(self, sprite):
+        """Switch target to player if within chase radius and unobstructed by platform."""
+        if not self.path_intersects_platform(sprite.pos):
+            self.set_mode(self.modes, "chasing")
+            self.target = sprite.pos
+            print("Path blocked")
+        else:
+            print("Path")
+        if self.modes["chasing"]:  # if already chasing target sprite
+            self.set_mode(self.modes, "Passive")
+            self.spawn_pos = vec(self.pos.x, self.pos.y)
 
     def get_random_target(self):
 
@@ -899,20 +906,22 @@ class Enemy(Mobile_sprite):
         targetx = clamp(targetx, self.game.map.gridwidth, self.game.map.width - self.game.map.gridwidth)
         targety = clamp(targety, self.game.map.gridheight, self.game.map.height - self.game.map.gridheight)
 
-        self.target = vec(targetx, targety)
+        target = vec(targetx, targety)
+        return target
 
     def idle_swim(self):
         """ Swim towards random points (targets) on screen when not chasing player, other mobs etc"""
         self.set_mode(self.modes, "passive")
         switch_target = (
             self.target_vec.length_squared() < self.hitrect.width ** 2
-            # or self.vel.length_squared() < 4
             or interval_trigger(self.timer, self.interval, self.game.dt)
         )
 
         if switch_target:
-
-            self.get_random_target()
+            print("idle")
+            target = self.get_random_target()
+            if not self.path_intersects_platform(target):
+                self.target = target
 
     def path_intersects_platform(self, target):
         """ Check if platform is between current position and target vect"""
@@ -921,9 +930,10 @@ class Enemy(Mobile_sprite):
             for ptf in self.game.map.layers['platforms'][ref]:
                 for side in ptf.rect_sides:
                     if vec_intersect(self.pos, target, side[0], side[1]):
-                        self.spawn_pos = vec(self.pos.x, self.pos.y)  # reset start position
+                        # print("reset")
                         return True
-        return False
+
+        # return False
 
     def get_target_vector(self):
         """Compute new vector toward target with random perturbation."""
@@ -956,18 +966,21 @@ class Enemy(Mobile_sprite):
 
         self.get_adjacent_grids()
 
-        # --- Choose Target ---
-        if not self.get_sprite_target(self.game.player):
-            self.idle_swim()
-
-        if self.path_intersects_platform(self.target):
-            self.set_mode(self.modes, "passive")
-            self.get_random_target()
-            print(self.target)
         # --- --- #
+        target_sprite = self.game.player
+        if (target_sprite.pos - self.pos).length_squared() < self.target_player_rad ** 2:  # if within chase player radius
+            self.chase_sprite(target_sprite)
+            # if not self.path_intersects_platform():
+            #     self.set_mode(self.modes, "Chasing")
+            #     self.target = target_sprite.pos
+            # if self.modes["Chasing"]:  # if already chasing target sprite
+            #     self.set_mode(self.modes, "Passive")
+            #     self.spawn_pos = vec(self.pos.x, self.pos.y)
+
+        self.idle_swim()
 
         self.get_target_vector()  # get resultant target vector
-        self.chase_target()
+        self.chase_target()  # Each enemy child class has unique chase_target method
 
         self.apply_mesh_vector('anti_g')  # add anti_g velocity components to current self.vel
         self.avoid_mobs()
@@ -996,7 +1009,7 @@ class Daddyfish(Enemy):
         self.interval = randrange(1000, 2000) / 1000  # time between implementing change in trajectory (seconds) for passive swim
 
         # Chase player
-        self.target_player_rad = 3 * game.map.gridwidth
+        self.target_player_rad = 12 * self.game.map.tilesize
 
     def setup_hitrect(self):
 
@@ -1013,7 +1026,7 @@ class Daddyfish(Enemy):
 
         if self.modes["passive"]:
             self.max_speed = self.__class__.max_speed
-        elif self.modes["aggressive"]:
+        elif self.modes["chasing"]:
             self.max_speed = self.__class__.max_speed * 2
 
         drag = self.accn / self.__class__.max_speed  # increases with vel until maxspeed reached
@@ -1024,7 +1037,7 @@ class Daddyfish(Enemy):
         self.direction = normalise(self.vel)
 
     def apply_target_buffer(self):
-        """ Return True if mob otuside target buffer"""
+        """ Return True if mob outside target buffer"""
         if self.target_vec.length_squared() > self.target_buffer**2:
             return True
 
@@ -1112,7 +1125,7 @@ class Dartfish(Enemy):
         """ High level steps to close in on target following spiral trajectory """
         if self.modes["passive"]:
             self.max_speed = self.__class__.max_speed
-        elif self.modes["aggressive"]:
+        elif self.modes["chasing"]:
             self.max_speed = self.__class__.max_speed * 2
 
         self.get_spiral_param()

@@ -1,8 +1,8 @@
 # main.py
+import logging
+
 from src import run
 from loggers import setup_logging
-
-import logging
 
 # Initialize loggers once at startup
 setup_logging()
