@@ -1,29 +1,29 @@
-[INFO] 20:26:10 - root - Logging initialized. Logs stored in C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\loggers
-[INFO] 20:26:10 - root - Test the custom logger
-[INFO] 20:26:10 - __main__ - Game starting up...
-[INFO] 20:26:11 - src.game - [CONFIG] Game, image, and sound configs loaded
-[INFO] 20:26:12 - src.game - [INFO] effects, pickups, mobs, player, weapons images loaded
-[WARNING] 20:26:12 - loggers.logging_fnc - [IMAGES] 'harpoon' height doesn't fit tile size.
-[INFO] 20:26:12 - src.game - [OK] Loaded mesh: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\test_anti_g.npy
-[WARNING] 20:26:12 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\level1_anti_g.npy
-[WARNING] 20:26:12 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\test_waterflow.npy
-[WARNING] 20:26:12 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\level1_waterflow.npy
-[INFO] 20:26:12 - src.game - [INFO] music, ambient sounds loaded
-[INFO] 20:26:12 - src.game - loaded player controls
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Torpedo'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Harpoon'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Mine'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Daddyfish'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Dartfish'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INFO] <class 'src.sprites.Spinefish'> object_pool initialised
-[INFO] 20:26:12 - src.game - [INIT] Object pools initialized from config\pool_config.json
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
-[WARNING] 20:26:12 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[INFO] 10:52:19 - root - Logging initialized. Logs stored in C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\loggers
+[INFO] 10:52:19 - root - Test the custom logger
+[INFO] 10:52:19 - __main__ - Game starting up...
+[INFO] 10:52:20 - src.game - [CONFIG] Game, image, and sound configs loaded
+[INFO] 10:52:20 - src.game - [INFO] effects, pickups, mobs, player, weapons images loaded
+[WARNING] 10:52:20 - loggers.logging_fnc - [IMAGES] 'harpoon' height doesn't fit tile size.
+[INFO] 10:52:20 - src.game - [OK] Loaded mesh: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\test_anti_g.npy
+[WARNING] 10:52:20 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\level1_anti_g.npy
+[WARNING] 10:52:20 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\test_waterflow.npy
+[WARNING] 10:52:20 - src.game - [WARNING] Mesh file not found: C:\Users\ben_s\Documents\Python_Scripts\PROJECTS\SideScrollerUnderwater\assets\mesh_files\level1_waterflow.npy
+[INFO] 10:52:20 - src.game - [INFO] music, ambient sounds loaded
+[INFO] 10:52:20 - src.game - loaded player controls
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Torpedo'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Harpoon'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Mine'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Daddyfish'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Dartfish'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INFO] <class 'src.sprites.Spinefish'> object_pool initialised
+[INFO] 10:52:20 - src.game - [INIT] Object pools initialized from config\pool_config.json
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:20 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0
+[WARNING] 10:52:21 - loggers.logging_fnc - [PERF] Critical low FPS: 0.0

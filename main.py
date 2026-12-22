@@ -21,7 +21,9 @@ def main():
     except Exception as e:
         logger.exception("Unhandled exception occurred: %s", e)
 
+    # --- run game ---
+    run()
+
 
 if __name__ == "__main__":
     main()
-    run()

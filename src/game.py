@@ -16,7 +16,7 @@ from .sprites import Pickup, Player, Missile
 from loggers import performance_FPS_monitoring, check_sprite_size, check_extreme_vel, left_map_bounds
 
 logger = logging.getLogger(__name__)
-
+# TODO Pause screen - apply pygame.event.wait() for static screens
 
 class Game:
 
@@ -43,6 +43,7 @@ class Game:
         self.background = pygame.image.load(bg_path).convert_alpha()
 
         # --- load map from TiledMap ---#
+        # TODO _load_maps() method for TiledMap initialisation
         PlatformClass = resolve_class('src.sprites.Platform')
         map_path = self.maps_path / self.game_config["map_files"]["test"]
         self.map = TiledMap(self, map_path, PlatformClass)
@@ -73,7 +74,6 @@ class Game:
         self.sound_config = load_json(config_dir / "sound_config.json")
         self.controls_config = load_json(config_dir / "controls_config.json")
 
-
         logger.info("[CONFIG] Game, image, and sound configs loaded")
 
         # Resolve paths
@@ -87,7 +87,7 @@ class Game:
 
     def _load_images(self):
 
-        """Load and cache all sprite images."""
+        """Load and cache all sprite images from spritesheets- resize where necessary."""
 
         # Effects
         self.effects_images = load_spritesheets("effects")
@@ -105,7 +105,6 @@ class Game:
         logger.info("[INFO] effects, pickups, mobs, player, weapons images loaded")
 
         # --- Debug ---
-
         check_sprite_size(self.effects_images, self.map.tilesize)
         check_sprite_size(self.pickup_images, self.map.tilesize)
         check_sprite_size(self.mobile_sprite_images, self.map.tilesize)
@@ -508,8 +507,8 @@ class Game:
             self.player.hitrect.x - self.camera.pos.x, self.player.hitrect.y - self.camera.pos.y, self.player.hitrect.width, self.player.hitrect.height,
         )
 
-        pygame.draw.rect(self.screen, WHITE, rect, 2)
-        pygame.draw.rect(self.screen, RED, hitrect, 2)
+        # pygame.draw.rect(self.screen, WHITE, rect, 2)
+        # pygame.draw.rect(self.screen, RED, hitrect, 2)
 
         # Player start position
         # pygame.draw.circle(
@@ -519,12 +518,12 @@ class Game:
         #     10, 1
         # )
         # Player current position
-        pygame.draw.circle(
-            self.screen, RED,
-            (int(self.player.pos.x - self.camera.pos.x),
-             int(self.player.pos.y - self.camera.pos.y)),
-            10, 1
-        )
+        # pygame.draw.circle(
+        #     self.screen, RED,
+        #     (int(self.player.pos.x - self.camera.pos.x),
+        #      int(self.player.pos.y - self.camera.pos.y)),
+        #     10, 1
+        # )
 
         # --- Enemies debug ---
         for mob in self.mob_sprites:
@@ -542,9 +541,18 @@ class Game:
                 10, 1
             )
 
+            # --- target buffer --- #
+            pygame.draw.circle(
+                self.screen, WHITE,
+                (int(mob.target.x - self.camera.pos.x),
+                 int(mob.target.y - self.camera.pos.y)),
+                mob.target_buffer, 1
+            )
+
             # --- mob vectors --- #
             pygame.draw.line(self.screen, WHITE, (x, y), (x + mob.target_vec.x, y + mob.target_vec.y), 3)  # target vector
-            pygame.draw.line(self.screen, RED, (x, y), (x + mob.vel.x, y + mob.vel.y), 3)  # mob vel
+            mob_vel_direction = mob.vel * 100
+            # pygame.draw.line(self.screen, RED, (x, y), (x + mob_vel_direction.x, y + mob_vel_direction.y), 3)  # mob vel
 
             # --- mob rectangles ---
             rect = pygame.Rect(

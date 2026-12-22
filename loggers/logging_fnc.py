@@ -23,7 +23,9 @@ def detectNan_infinite_drift(pos, old_pos):
     if abs(pos.y - old_pos.y) > SCREENHEIGHT:
         logger.warning("[CAMERA] Excessive camera jump on Y axis — target teleported?")
 
+
 # --- PERFORMANCE ---
+
 def performance_FPS_monitoring(FPS):
     """ Raise warning if FPS below thresholds, adaptive rendering triggered"""
     if FPS < 20:
@@ -63,7 +65,7 @@ def check_extreme_vel(sprite):
 
 
 def left_map_bounds(sprite, game_map):
-    """ Warning if sprite somehow leaves map boundaries"""
+    """ Warning if sprite leaves map boundaries"""
 
     if not 0 < sprite.pos.x < game_map.width:
         logger.warning(f"[WORLD] {sprite} out of map bounds at {sprite.pos.x}.")
@@ -99,4 +101,3 @@ def check_sprite_groups(sprite_obj, pool):
         logger.warning(
             f"[POOL CHECK] Sprite {sprite_obj.ID} is NOT in its pool group."
         )
-

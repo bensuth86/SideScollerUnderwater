@@ -177,3 +177,9 @@ def change_trajectoryi(self):
     c = 1 if self.vel.length() > (Dartfish.max_speed + (0.2*c*Dartfish.max_speed)) else c  # if vel exceeds max limit force inward path
 
     self.geo_pro = Dartfish.geo_pro ** c
+
+
+    def vary_target_buffer(self):
+        """ Every n seconds reduce/ expand the target buffer for less predicctable mob movement"""
+        if interval_trigger(self.timer, self.interval, self.game.dt):
+            self.target_buffer = self.game.map.tilesize * randrange(2, 8) * 0.5  # Steps from 1 to 4 by 0.5 -> [1, 1.5, 2, 2.5, 3, 3.5]

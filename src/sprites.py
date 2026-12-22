@@ -1,16 +1,16 @@
 import pygame
 import logging
 from math import e, log, pi, sqrt
-from random import choice, randrange, randint
+from random import choice, randrange, uniform
 from itertools import chain
 
 from .settings import TARGET_FPS
 from .pickup_config import PICKUP_CATGRY
-from .helpers import normalise, rect_to_vectors, sign, interval_trigger, switch_interval, vec_intersect, vec_trans, get_radius_vector, get_angleii, turn_direction, clamp
+from .helpers import normalise, rect_to_vectors, sign, interval_trigger, switch_interval, vec_intersect, vec_trans, get_radius_vector, get_angle, turn_direction, clamp
 from .visual_effects import SmokeParticle
-from loggers import check_valid_grid
-vec = pygame.Vector2  # 2D vector - x = vec.x  y = vec.y
+from loggers import check_valid_grid, log_spiral_data
 
+vec = pygame.Vector2  # 2D vector - x = vec.x  y = vec.y
 logger = logging.getLogger(__name__)
 
 
@@ -455,7 +455,7 @@ class Torpedo(Missile):
                 # TODO Fix sprite going through walls due to explosion
                 # TODO set max vel for sprite as affect of explosion
                 displacement = vec(sprite.hitrect.center) - vec(self.hitrect.center)
-                damage = self.damage_constant / displacement.length()**2
+                damage = self.damage_constant / displacement.length()**2  # TODO Fix: float division by zero
                 sprite.vel = normalise(displacement) * (v_const / displacement.length())  # explosion veloctity in opposite direction to displacement.  Speed proportional to 1/ distance
                 sprite.vel += self.direction * -5  # Add velocity constant to increase minimum explosion affect
                 sprite.take_damage(damage)
@@ -852,6 +852,8 @@ class Enemy(Mobile_sprite):
         self.current_animation = game.mobile_sprite_images[self.refkey]
         self.refresh_rate = 0.2  # rate animation changes slide (0.5 - changes twice per second)
 
+        self.interval = randrange(1000, 2000)/1000  # set interval for each mob instance between 1-2 seconds; find new target (idle_swim), increase/ decrease target buffer for less predictable mob movement
+
         # initialise target position and target_vector
         self.target_buffer = 2 * self.game.map.tilesize  # buffer zone which Mobs target rather than a single point
         self.target = vec(self.pos.x, self.pos.y)
@@ -860,7 +862,7 @@ class Enemy(Mobile_sprite):
         # Set modes
         self.modes = {
             "passive": True,
-            "chasing": False,
+            "chase_sprite": False,
             "attack": False
         }
 
@@ -884,20 +886,8 @@ class Enemy(Mobile_sprite):
         if hits:
              self.vel[axis] *= -1 / 2  # bounce off walls
 
-    def chase_sprite(self, sprite):
-        """Switch target to player if within chase radius and unobstructed by platform."""
-        if not self.path_intersects_platform(sprite.pos):
-            self.set_mode(self.modes, "chasing")
-            self.target = sprite.pos
-            print("Path blocked")
-        else:
-            print("Path")
-        if self.modes["chasing"]:  # if already chasing target sprite
-            self.set_mode(self.modes, "Passive")
-            self.spawn_pos = vec(self.pos.x, self.pos.y)
-
     def get_random_target(self):
-
+        """ Choose a random target within territory radius- territory_rad measured from mob starting position"""
         step = self.territory_rad / 4
         targetx = randrange(int(self.spawn_pos.x - self.territory_rad), int(self.spawn_pos.x + self.territory_rad), step)
         targety = randrange(int(self.spawn_pos.y - 0.5 * self.territory_rad, ), int(self.spawn_pos.y + 0.5 * self.territory_rad), step)
@@ -909,20 +899,6 @@ class Enemy(Mobile_sprite):
         target = vec(targetx, targety)
         return target
 
-    def idle_swim(self):
-        """ Swim towards random points (targets) on screen when not chasing player, other mobs etc"""
-        self.set_mode(self.modes, "passive")
-        switch_target = (
-            self.target_vec.length_squared() < self.hitrect.width ** 2
-            or interval_trigger(self.timer, self.interval, self.game.dt)
-        )
-
-        if switch_target:
-            print("idle")
-            target = self.get_random_target()
-            if not self.path_intersects_platform(target):
-                self.target = target
-
     def path_intersects_platform(self, target):
         """ Check if platform is between current position and target vect"""
         # TODO if target behind platform set new target to be in direction of current vel
@@ -930,13 +906,48 @@ class Enemy(Mobile_sprite):
             for ptf in self.game.map.layers['platforms'][ref]:
                 for side in ptf.rect_sides:
                     if vec_intersect(self.pos, target, side[0], side[1]):
-                        # print("reset")
                         return True
+        return False
 
-        # return False
+    def idle_swim(self):
+        """ Swim towards random points (targets) on screen when not chasing player, other mobs etc"""
+        # get new random target if interval triggered or mob has reached its current target
+        switch_target = (
+            self.target_vec.length_squared() < self.hitrect.width ** 2
+            or interval_trigger(self.timer, self.interval, self.game.dt)
+        )
+
+        if switch_target:
+            target = self.get_random_target()
+            return target
+        else:
+            return self.target  # return target from previous iteration
+
+    def set_sprite_target(self, target_sprite):
+
+        if (target_sprite.pos - self.pos).length_squared() < self.target_player_rad ** 2:  # if within chase player radius
+            if self.path_intersects_platform(target_sprite.pos):  # if line of sight to player blocked by platform
+                self.spawn_pos = vec(self.pos.x, self.pos.y)  # set new start position
+                self.set_mode(self.modes, "passive")
+            else:  # if line of sight clear
+                self.set_mode(self.modes, "chase_sprite")
+        else:
+            # if chasing sprite on previous iteration
+            if self.modes["chase_sprite"]:
+                self.spawn_pos = vec(self.pos.x, self.pos.y)  # set new start position
+            self.set_mode(self.modes, "passive")
+
+        # if chasing sprite
+        if self.modes["chase_sprite"]:
+            target = target_sprite.pos
+        # if passive mode
+        elif self.modes["passive"]:
+            target = self.idle_swim()
+
+        return target
 
     def get_target_vector(self):
-        """Compute new vector toward target with random perturbation."""
+        """Update target vector."""
 
         new_target_vec = self.target - self.pos
         self.target_vec = new_target_vec or self.target_vec  # if new_target_vec is zero return previous target_vec
@@ -956,7 +967,7 @@ class Enemy(Mobile_sprite):
             self.add(self.game.hold_sprites)
             self.change_action(self.game.effects_images, self.__class__.deathanimation)  # change self.actionvar to new action
 
-    def set_mode(self, modes: dict, active_mode: str) -> dict:
+    def (self, modes: dict, active_mode: str) -> dict:
         """ Set active_mode True and other modes to False"""
         for mode in modes:
             modes[mode] = (mode == active_mode)
@@ -968,20 +979,12 @@ class Enemy(Mobile_sprite):
 
         # --- --- #
         target_sprite = self.game.player
-        if (target_sprite.pos - self.pos).length_squared() < self.target_player_rad ** 2:  # if within chase player radius
-            self.chase_sprite(target_sprite)
-            # if not self.path_intersects_platform():
-            #     self.set_mode(self.modes, "Chasing")
-            #     self.target = target_sprite.pos
-            # if self.modes["Chasing"]:  # if already chasing target sprite
-            #     self.set_mode(self.modes, "Passive")
-            #     self.spawn_pos = vec(self.pos.x, self.pos.y)
+        target = self.set_sprite_target(target_sprite)
 
-        self.idle_swim()
+        self.target = target  # commit target (point vector)
 
-        self.get_target_vector()  # get resultant target vector
+        self.get_target_vector()  # get resultant target vector from mob to player
         self.chase_target()  # Each enemy child class has unique chase_target method
-
         self.apply_mesh_vector('anti_g')  # add anti_g velocity components to current self.vel
         self.avoid_mobs()
         self.death()
@@ -1003,13 +1006,12 @@ class Daddyfish(Enemy):
 
         self.accn = 0.3  # acceleration
         self.vel = vec(1, 0)
-        self.territory_rad = 2 * self.game.map.gridwidth
+        self.territory_rad = 5 * self.game.map.gridwidth
 
         # Passive swimming
-        self.interval = randrange(1000, 2000) / 1000  # time between implementing change in trajectory (seconds) for passive swim
 
         # Chase player
-        self.target_player_rad = 12 * self.game.map.tilesize
+        self.target_player_rad = 1.5 * self.game.map.gridwidth  # if greater than 2x gridwidth path_intersect_platform will not detect platforms in line of site
 
     def setup_hitrect(self):
 
@@ -1026,7 +1028,7 @@ class Daddyfish(Enemy):
 
         if self.modes["passive"]:
             self.max_speed = self.__class__.max_speed
-        elif self.modes["chasing"]:
+        elif self.modes["chase_sprite"]:
             self.max_speed = self.__class__.max_speed * 2
 
         drag = self.accn / self.__class__.max_speed  # increases with vel until maxspeed reached
@@ -1048,15 +1050,16 @@ class Dartfish(Enemy):
     refkey = 'dartfish'
 
     hitpoints = 10
-    max_speed = 6  # max speed for passive mode by default
+    max_speed = 8  # max speed for passive mode by default
     mass = 20
 
-    vel = vec(6, 0)  # initial velocity
+    vel = vec(9, 0)  # initial velocity
 
     # Spiral trajectory parameters- follows log spiral path
     Qrot = 100  # geometric progession of turning radius after subtends 360deg e.g. q = 100- rad increases 100 that of initial radius.  Must be set to >1 by default for outward spiral for current setup.
     spiral_b = log(Qrot)/(2*pi)  # growth rate of the log spiral trajectory (inward by default)
-    dtheta = pi/40  # angle increment subtended every iteration
+    dtheta = pi/60
+    # angle increment subtended every iteration
     geo_prog = e ** (spiral_b * dtheta)  # geometric increase/ decrease of turning radius from origin for every increment
 
     def __init__(self, game, x, y):
@@ -1065,22 +1068,14 @@ class Dartfish(Enemy):
         self.hitpoints = Dartfish.hitpoints
         self.vel = Dartfish.vel
         self.maxspeed = self.__class__.max_speed
-        self.territory_rad = 1 * self.game.map.gridwidth
-
-        # Passive swimming
-        self.interval = randrange(1000, 2000)/1000  # time between implementing change in trajectory (seconds) for passive swim
+        self.territory_rad = 2 * self.game.map.gridwidth
         self.rot_direction = 1  # sprite will spiral clockwise by default: -1 = anticlockwise
 
-        # Chase player
-        self.target_player_rad = 2 * game.map.gridwidth
+        # Chase player if within given rad
+        self.target_player_rad = 1.5 * game.map.gridwidth
 
-    def get_spiral_param(self):
-        """ Adjust class parameters with varying FPS so trajectories account for time-steps """
-        actual_fps = clamp(self.game.fps, 20, 120)  # get actual fps limited to 20 FPS minimum, 120 FPS max
-        self.dtheta = self.__class__.dtheta * TARGET_FPS / actual_fps
-        self.Qrot = self.__class__.Qrot * TARGET_FPS / actual_fps
-        self.spiral_b = log(self.Qrot)/(2*pi)
-        self.geo_prog = e ** (self.spiral_b * self.dtheta)
+        # For log_runtime_data
+        self._last_spiral_log_time = 0.0
 
     def get_rot_direction(self):
         """ Choose turning direction- anticlockwise (-1), clockwise (1)
@@ -1090,20 +1085,45 @@ class Dartfish(Enemy):
 
         unit_target_vec = normalise(self.target_vec)
         unit_vel = normalise(self.vel)
-
         mag_t = sqrt(self.target_vec.length()**2 + self.target_buffer**2)  # return magnitude for vector_sum of target_vec and perpendicular target radius vec
         cross_sign = unit_target_vec.cross(unit_vel*mag_t)  # cross product of unit target vector and scaled current vel
 
         if cross_sign > self.target_buffer:  # if greater than target_buffer radius, turn anticlockwise
             # print('Anticlockwise')
             return -1
-        if cross_sign < - self.target_buffer:  # if less than -ve target_buffer radius, turn clockwise
+        if cross_sign < -self.target_buffer:  # if less than -ve target_buffer radius, turn clockwise
             # print('Clockwise')
             return 1
-        return self.rot_direction
+        return self.rot_direction  # if cross_sign == 0 stick to current rotation direction
+
+    def change_trajectory(self):
+        """Switch between outward (accelerating) spiral if angle between self.vel & self.targetvec < 60deg,
+         / inward (decelerating) spiral if angle > 150deg"""
+        dotprod = self.vel.dot(self.target_vec)  # dot product between self.vel and target vec
+
+        dot_bound_lower = 0.5 * self.vel.length() * self.target_vec.length()  # dot product equal to 1/2 |v||T| at 60deg
+        dot_bound_upper = -0.5 * sqrt(3) * self.vel.length() * self.target_vec.length()  # dot product equal to √3/2 |v||T| at 150deg
+        # print(self.target_vec.length())
+        if dotprod > dot_bound_lower:  # outward spiral
+            # print(get_angle(self.vel, self.target_vec))
+            self.geo_prog = self.__class__.geo_prog
+            self.dtheta = self.__class__.dtheta
+
+        elif dotprod < dot_bound_upper:  # inward spiral
+            # print(get_angle(self.vel, self.target_vec))
+            self.geo_prog = self.__class__.geo_prog ** -1  # inverse geo_prog to force inward spiral turn
+            self.dtheta = self.__class__.dtheta * 2/3  # decrease dtheta for a tighter turn
+
+    def get_spiral_param(self):
+        """ Adjust class parameters with varying FPS so trajectories account for time-steps """
+        actual_fps = clamp(self.game.fps, 20, 120)  # get actual fps limited to 20 FPS minimum, 120 FPS max
+        self.dtheta = self.dtheta * TARGET_FPS / actual_fps
+        self.Qrot = self.__class__.Qrot * TARGET_FPS / actual_fps
+        self.spiral_b = log(self.Qrot)/(2*pi)
+        self.geo_prog = e ** (self.spiral_b * self.dtheta)
 
     def spiral_turn(self):
-        """ Time- step independent spiral steering: switch from either log spiral or exp spiral trajectory to close in on target_vec"""
+        """ Time- step independent spiral steering: rot_direction determines clockwise or anticlockwise turn"""
 
         # find new velocity vector from initial vel and radius vectors to the origin of the spiral path
         prev_rad = get_radius_vector(self.vel, self.dtheta, self.geo_prog, self.rot_direction)  # radius from spiral origin to position on previous iteration
@@ -1116,34 +1136,34 @@ class Dartfish(Enemy):
         if speed > self.max_speed:
             self.vel *= self.max_speed / speed
 
-    def change_trajectory(self):
-        """Switch between inward / outward spiral dpending on travelling away from / towards target respectively"""
-        c = sign(self.vel.dot(self.target_vec))  # returns either +- 1  # control variable determines whether to follow inward or outward spiral path
-        self.geo_prog = self.geo_prog ** c
+        # For log_runtime_data
+        # log_spiral_data(
+        #     self,
+        #     self.spiral_b,
+        #     self.dtheta,
+        #     self.geo_prog,
+        #     prev_rad.length(),
+        #     final_rad.length(),
+        #     self.vel.length()
+        # )
 
     def chase_target(self):
         """ High level steps to close in on target following spiral trajectory """
-        if self.modes["passive"]:
-            self.max_speed = self.__class__.max_speed
-        elif self.modes["chasing"]:
-            self.max_speed = self.__class__.max_speed * 2
 
-        self.get_spiral_param()
         self.rot_direction = self.get_rot_direction()
-        self.spiral_turn()
         self.change_trajectory()
-        # TODO Apply target buffer
-
+        self.get_spiral_param()
+        self.spiral_turn()
         self.direction = normalise(self.vel)
 
 
 class Spinefish(Dartfish):
-
+    # TODO: Modified chase target function or inheret from Daddyfish class
     map_layer = 'enemies'
     refkey = 'spinefish'
     hitpoints = 20
     vel = vec(4, 0)  # initial velocity
-    max_speed = 4
+    max_speed = 6
 
     def __init__(self, game, x, y):
 

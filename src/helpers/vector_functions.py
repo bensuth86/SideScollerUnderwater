@@ -56,7 +56,11 @@ def turn_direction(vector1, vector2):
 
 
 def vec_trans(vector_in, const, angle, direction):
-    """ Rotate input vector by angle (rot matrix) clockwise or anticlockwise per direction, then resize by variable const"""
+    """ Rotate input vector by angle (rot matrix) clockwise or anticlockwise per direction, then resize by variable const
+    vector_in: vec(x, y)
+    constant variable
+    angle: radians
+    direction: -1, 1"""
     vector_out = vec(0, 0)  # starting radius from origin
     vector_out.x = (vector_in.x * cos(angle) - (direction * vector_in.y * sin(angle)))
     vector_out.y = (direction * vector_in.x * sin(angle) + (vector_in.y * cos(angle)))
@@ -68,23 +72,29 @@ def get_angle(vec1, vec2):
     """Dot product between vec1 and vec2 to return angle between them"""
 
     angle = acos(vec1.dot(vec2) / (vec1.length() * vec2.length()))  # rounding prevents value greater than 1 and subsequant math domain error
-
+    angle *= 180 / pi
     return angle
 
 
 def get_angleii(vec1, vec2, d):
-    """ https://stackoverflow.com/questions/14066933/direct-way-of-computing-the-clockwise-angle-between-two-vectors """
+    """ https://stackoverflow.com/questions/14066933/direct-way-of-computing-the-clockwise-angle-between-two-vectors
+        d = rotation direction; -1- anticlockwise, 1 - clockwise"""
     dot = vec1.x*vec2.x + vec1.y*vec2.y  # dot product
     det = d*(vec1.x*vec2.y) - d*(vec1.y*vec2.x)  # cross product
 
-    angle = atan2(-det, -dot) + pi  # returnclockwise angle between 0, 360 deg
-    # angle = atan2(det, dot)  # returnclockwise angle between -180, 180 deg
+    # angle = atan2(-det, -dot) + pi  # returnclockwise angle between 0, 360 deg
+    angle = atan2(det, dot)  # returnclockwise angle between -180, 180 deg
+    angle *= 180/pi  # convert to degrees
 
     return angle
 
 
 def get_radius_vector(vel, theta, geo_pro, direction):
-    """Radius from spiral origin to pition on previous iteration"""
+    """Radius from spiral origin to position on previous iteration
+    vel: vec(x,y)
+    theta: angle in radians
+    geo_pro: geometric progression constant
+    direction: -1, 1"""
     rad0_mag = sqrt((vel.length()**2)/((1+geo_pro**2) - (2*geo_pro*cos(theta))))  # cosine rule to get rad length
     beta = acos((vel.length() ** 2 + rad0_mag ** 2 - (geo_pro * rad0_mag) ** 2) / (2 * vel.length() * rad0_mag))  # angle between initial velocity and turning radius
     ceta = acos((vel.length() ** 2 + (geo_pro * rad0_mag) ** 2 - rad0_mag ** 2) / (2 * vel.length() * geo_pro * rad0_mag))  # for verification only

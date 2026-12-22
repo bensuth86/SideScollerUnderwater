@@ -23,7 +23,7 @@ class Grid(pygame.sprite.Group):
 
 
 class TiledMap:
-
+    # TODO: Refactor TiledMap class
     def __init__(self, game, map_path: str, PlatformClass):
 
         self.game = game
