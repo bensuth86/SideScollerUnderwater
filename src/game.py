@@ -344,7 +344,7 @@ class Game:
         """ For mobile map layers, call sprite update() for active grids (spritegroups).  Then update individual sprite positions
         Finally transfer marked sprites to new grids"""
 
-        dt_scaled = self.dt * TARGET_FPS
+        dt_scaled = self.dt * TARGET_FPS  # dt proportional to framerate for consistent movement
 
         sprites_to_transfer = []
 
@@ -421,6 +421,11 @@ class Game:
         # for mob in self.mob_sprites:
         #     self.camera.update(mob)
 
+        # ---------------------------------------------
+        #   Debug / Performance Monitoring
+        # ---------------------------------------------
+        performance_FPS_monitoring(self.fps)
+
     def draw(self):
         """Render one full game frame: map, sprites, HUD, and optional debug layers."""
         # TODO- apply adaptive rendering for draw():
@@ -479,10 +484,6 @@ class Game:
                     sprite.rect.centerx - self.camera.pos.x,
                     sprite.rect.centery - self.camera.pos.y)
 
-        # ---------------------------------------------
-        #   Debug / Performance Monitoring
-        # ---------------------------------------------
-        performance_FPS_monitoring(self.fps)
 
         # ---------------------------------------------
         #   Testing + Debug (Heavy Overlays)

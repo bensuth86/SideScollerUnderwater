@@ -1,12 +1,12 @@
 import pygame
 import logging
-from math import e, log, pi, sqrt
+from math import pi, sqrt, sin, cos
 from random import choice, randrange, uniform
 from itertools import chain
 
 from .settings import TARGET_FPS
 from .pickup_config import PICKUP_CATGRY
-from .helpers import normalise, rect_to_vectors, sign, interval_trigger, switch_interval, vec_intersect, vec_trans, get_radius_vector, get_angle, turn_direction, clamp
+from .helpers import normalise, rect_to_vectors, sign, interval_trigger, vec_intersect, vec_rotate, clamp
 from .visual_effects import SmokeParticle
 from loggers import check_valid_grid, log_spiral_data
 
@@ -15,12 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 class StaticSprite(pygame.sprite.Sprite):
-
     """Static, inanimate sprites includes props, platforms, pickups.  Parent class for all sprites. No update method
     Contains position, grid reference, and map-layer registration"""
 
     def __init__(self, game, x, y, w, h):
-
         super().__init__()
         self.game = game
         self.pos = vec(x, y)
@@ -68,7 +66,6 @@ class StaticSprite(pygame.sprite.Sprite):
             check_valid_grid(gridref, self, self.game.map.grid_coords)
 
     def add_to_map_layer(self):
-
         self.gridref = self.get_gridref()
         self.game.map.layers[self.map_layer][self.gridref].add(self)  # add sprite to new grid
 
@@ -120,6 +117,7 @@ class Mobile_sprite(StaticSprite):
     """Mobile sprites are animated and/ or have velocity.  Data read from Object Layers within map tmx file.
     Self.pos is placed at rect.center rather than topleft for rotating sprites.  Update called each game loop"""
     damage_alpha = [i for i in range(0, 255, 55)]  # setup sequence of alpha channel (transparency) values to iterate through upon receiving damage
+
     # damage alpha chain from 0 to 255 in steps of 55
 
     def __init__(self, game, x, y):
@@ -235,10 +233,10 @@ class Mobile_sprite(StaticSprite):
         if hits:
             # ---return direction of travel +1 or -1 along axis:  left = -1, right = 1, up = -1, down = 1 --- #
             platform = hits[0]
-            d = sign(platform.rect.center[axis]-self.hitrect.center[axis])
+            d = sign(platform.rect.center[axis] - self.hitrect.center[axis])
 
             # ---get overlap between test_rect and platform.rect along axis ---
-            overlap = 0.5*d*(self.hitrect.size[axis] + platform.rect.size[axis]) - (platform.rect.center[axis] - self.hitrect.center[axis])
+            overlap = 0.5 * d * (self.hitrect.size[axis] + platform.rect.size[axis]) - (platform.rect.center[axis] - self.hitrect.center[axis])
 
             # ---adjust position, hitrect so no longer colliding along current axis --- #
             self.pos[axis] -= overlap  # reset position so no longer colliding
@@ -321,7 +319,7 @@ class Missile(Mobile_sprite):
         HRheight = self.rect.height * 0.75
         HRwidth = HRheight
         self.hitrect = pygame.Rect(self.rect.centerx, self.rect.centery, HRwidth, HRheight)
-        self.hitrect.center = self.pos + (normalise(self.direction)*self.HRoffset)  # offset hitrect from centre
+        self.hitrect.center = self.pos + (normalise(self.direction) * self.HRoffset)  # offset hitrect from centre
 
     def activate(self, player):
         """ On player.shoot() borrow missile sprite from pool, set position offset from player, direction and add to weapons map_layer"""
@@ -354,7 +352,6 @@ class Missile(Mobile_sprite):
 
 
 class Harpoon(Missile):
-
     map_layer = 'weapons'
     refkey = 'harpoon'
     runspeed = 40
@@ -366,7 +363,6 @@ class Harpoon(Missile):
     def handle_platform_collision(self, axis, ):
 
         if self.continuous_collision_detection(axis, 'platforms', self.hitrect, self.vel):
-
             self.vel = vec(0, 0)
             self.add(self.game.hold_sprites)
             self.remove(self.game.map.layers[self.map_layer][self.gridref])
@@ -398,7 +394,6 @@ class Harpoon(Missile):
 
 
 class Torpedo(Missile):
-
     map_layer = 'weapons'
     refkey = 'torpedo'
     runspeed = 20
@@ -419,7 +414,6 @@ class Torpedo(Missile):
         """Explode on impact with platforms."""
 
         if self.continuous_collision_detection(axis, 'platforms', self.hitrect, self.vel):
-
             self.vel = vec(0, -2)  # explosion rises
             self.explode()
 
@@ -455,7 +449,7 @@ class Torpedo(Missile):
                 # TODO Fix sprite going through walls due to explosion
                 # TODO set max vel for sprite as affect of explosion
                 displacement = vec(sprite.hitrect.center) - vec(self.hitrect.center)
-                damage = self.damage_constant / displacement.length()**2  # TODO Fix: float division by zero
+                damage = self.damage_constant / displacement.length() ** 2  # TODO Fix: float division by zero
                 sprite.vel = normalise(displacement) * (v_const / displacement.length())  # explosion veloctity in opposite direction to displacement.  Speed proportional to 1/ distance
                 sprite.vel += self.direction * -5  # Add velocity constant to increase minimum explosion affect
                 sprite.take_damage(damage)
@@ -481,12 +475,12 @@ class Torpedo(Missile):
 
 
 class Mine(Mobile_sprite):
-
     _layer = 3
     map_layer = 'obstacles'
     refkey = 'mine'
 
     """ damage_constant formula is fixed- DO NOT ALTER.  Only dependent on affect_rad"""
+
     def __init__(self, game, x, y):
 
         super().__init__(game, x, y)
@@ -565,7 +559,6 @@ class Mine(Mobile_sprite):
 
 
 class Player(Mobile_sprite):
-
     _layer = 2
     map_layer = 'players'
     refkey = 'player_idle'
@@ -602,7 +595,7 @@ class Player(Mobile_sprite):
         self.actionvar = "player_idle"
         self.newaction = "player_idle"
         self.current_animation = game.mobile_sprite_images[self.actionvar]
-        self.refresh_rate = 0.15 # rate animation changes slide (0.5 - changes twice per second)
+        self.refresh_rate = 0.15  # rate animation changes slide (0.5 - changes twice per second)
 
         # State
         self.dead = False
@@ -712,7 +705,7 @@ class Player(Mobile_sprite):
             self.increment_stamina(-5)
             self.newaction = 'player_rush'
 
-    def increment_stamina(self, factor = -1):
+    def increment_stamina(self, factor=-1):
         """Recover stamina at fixed rate."""
         self.stamina += interval_trigger(self.game.elapsed_time, 0.2, self.game.dt) * factor
 
@@ -724,7 +717,7 @@ class Player(Mobile_sprite):
 
         index = max(0, min(index, len(self.weapons)))
 
-        weaponkey = self.weapons[index-1]
+        weaponkey = self.weapons[index - 1]
         if self.weaponstate[weaponkey]:  # if player carrying selected weapon key
             self.current_weapon = weaponkey
 
@@ -766,9 +759,9 @@ class Player(Mobile_sprite):
 
     def collide_enemy(self):
 
-            hits = self.collide_sprites(self.hitrect, 'enemies')
-            for hit in hits:
-                self.hitpoints -= interval_trigger(self.game.elapsed_time, 0.2, self.game.dt) * hit.mob_damage  # hitpoints deducted every 0.2 seconds
+        hits = self.collide_sprites(self.hitrect, 'enemies')
+        for hit in hits:
+            self.hitpoints -= interval_trigger(self.game.elapsed_time, 0.2, self.game.dt) * hit.mob_damage  # hitpoints deducted every 0.2 seconds
 
     def collide_mine(self):
 
@@ -832,7 +825,6 @@ class Player(Mobile_sprite):
 
 
 class Enemy(Mobile_sprite):
-
     _layer = 2
     num_of_mobs = 0
     mob_damage = 2  # deducted from player health (damage inflicted)
@@ -852,7 +844,7 @@ class Enemy(Mobile_sprite):
         self.current_animation = game.mobile_sprite_images[self.refkey]
         self.refresh_rate = 0.2  # rate animation changes slide (0.5 - changes twice per second)
 
-        self.interval = randrange(1000, 2000)/1000  # set interval for each mob instance between 1-2 seconds; find new target (idle_swim), increase/ decrease target buffer for less predictable mob movement
+        self.interval = randrange(1000, 2000) / 1000  # set interval for each mob instance between 1-2 seconds; find new target (idle_swim), increase/ decrease target buffer for less predictable mob movement
 
         # initialise target position and target_vector
         self.target_buffer = 2 * self.game.map.tilesize  # buffer zone which Mobs target rather than a single point
@@ -877,14 +869,14 @@ class Enemy(Mobile_sprite):
             for mob in self.game.map.layers['enemies'][ref]:  # loop through mobs in current grid
                 if mob != self:  # exclude self
                     displacement = mob.pos - self.pos
-                    anti_g = -displacement * (Enemy.antiGrav*4 / displacement.length())**2
+                    anti_g = -displacement * (Enemy.antiGrav * 4 / displacement.length()) ** 2
                     self.vel += anti_g
 
     def handle_platform_collision(self, axis):
         """Simple elastic bounce response for wall collisions"""
         hits = super().discrete_collision_detection(axis, 'platforms')
         if hits:
-             self.vel[axis] *= -1 / 2  # bounce off walls
+            self.vel[axis] *= -1 / 2  # bounce off walls
 
     def get_random_target(self):
         """ Choose a random target within territory radius- territory_rad measured from mob starting position"""
@@ -924,6 +916,7 @@ class Enemy(Mobile_sprite):
             return self.target  # return target from previous iteration
 
     def set_sprite_target(self, target_sprite):
+        """ Select between chasing target_sprite(player) if line of site is clear, or moving between random points within mob territory"""
 
         if (target_sprite.pos - self.pos).length_squared() < self.target_player_rad ** 2:  # if within chase player radius
             if self.path_intersects_platform(target_sprite.pos):  # if line of sight to player blocked by platform
@@ -959,6 +952,7 @@ class Enemy(Mobile_sprite):
         self.damage_alpha = chain(self.__class__.damage_alpha * 2)  # cycle through colour gradients twice
 
     def death(self):
+        """Mob moved to hold_sprites group, then back to mob pool"""
 
         if self.hitpoints <= 0:
             choice(self.game.ambient_sounds['mob_death']).play()
@@ -967,14 +961,14 @@ class Enemy(Mobile_sprite):
             self.add(self.game.hold_sprites)
             self.change_action(self.game.effects_images, self.__class__.deathanimation)  # change self.actionvar to new action
 
-    def (self, modes: dict, active_mode: str) -> dict:
+    def set_mode(self, modes: dict, active_mode: str) -> dict:
         """ Set active_mode True and other modes to False"""
         for mode in modes:
             modes[mode] = (mode == active_mode)
         return modes
 
     def update(self):
-
+        """All mob sprites updated in Enemy Parent Class"""
         self.get_adjacent_grids()
 
         # --- --- #
@@ -991,7 +985,6 @@ class Enemy(Mobile_sprite):
 
 
 class Daddyfish(Enemy):
-
     map_layer = 'enemies'
     refkey = 'daddyfish'
     hitpoints = 100
@@ -1040,33 +1033,35 @@ class Daddyfish(Enemy):
 
     def apply_target_buffer(self):
         """ Return True if mob outside target buffer"""
-        if self.target_vec.length_squared() > self.target_buffer**2:
+        if self.target_vec.length_squared() > self.target_buffer ** 2:
             return True
 
 
 class Dartfish(Enemy):
-
     map_layer = 'enemies'
     refkey = 'dartfish'
 
     hitpoints = 10
-    max_speed = 8  # max speed for passive mode by default
     mass = 20
 
-    vel = vec(9, 0)  # initial velocity
+    initial_vel = vec(4, 0)
+    min_speed = 4
+    max_speed = 12
 
     # Spiral trajectory parameters- follows log spiral path
-    Qrot = 100  # geometric progession of turning radius after subtends 360deg e.g. q = 100- rad increases 100 that of initial radius.  Must be set to >1 by default for outward spiral for current setup.
-    spiral_b = log(Qrot)/(2*pi)  # growth rate of the log spiral trajectory (inward by default)
-    dtheta = pi/60
-    # angle increment subtended every iteration
-    geo_prog = e ** (spiral_b * dtheta)  # geometric increase/ decrease of turning radius from origin for every increment
+
+    dtheta = pi / 60  # angle increment subtended every iteration
+    # For vector rotate fnc
+    dtheta_sin = sin(dtheta)
+    dtheta_cosine = cos(dtheta)
+
+    Q = 1.02  # geometric progression; Q>1 spiral outwards (exponential), Q<1 spiral inwards (logarithmic): outward by default- set between {1.01 -1.05
 
     def __init__(self, game, x, y):
 
         super().__init__(game, x, y)
         self.hitpoints = Dartfish.hitpoints
-        self.vel = Dartfish.vel
+        self.vel = Dartfish.initial_vel
         self.maxspeed = self.__class__.max_speed
         self.territory_rad = 2 * self.game.map.gridwidth
         self.rot_direction = 1  # sprite will spiral clockwise by default: -1 = anticlockwise
@@ -1085,8 +1080,8 @@ class Dartfish(Enemy):
 
         unit_target_vec = normalise(self.target_vec)
         unit_vel = normalise(self.vel)
-        mag_t = sqrt(self.target_vec.length()**2 + self.target_buffer**2)  # return magnitude for vector_sum of target_vec and perpendicular target radius vec
-        cross_sign = unit_target_vec.cross(unit_vel*mag_t)  # cross product of unit target vector and scaled current vel
+        mag_t = sqrt(self.target_vec.length() ** 2 + self.target_buffer ** 2)  # return magnitude for vector_sum of target_vec and perpendicular target radius vec
+        cross_sign = unit_target_vec.cross(unit_vel * mag_t)  # cross product of unit target vector and scaled current vel
 
         if cross_sign > self.target_buffer:  # if greater than target_buffer radius, turn anticlockwise
             # print('Anticlockwise')
@@ -1102,48 +1097,48 @@ class Dartfish(Enemy):
         dotprod = self.vel.dot(self.target_vec)  # dot product between self.vel and target vec
 
         dot_bound_lower = 0.5 * self.vel.length() * self.target_vec.length()  # dot product equal to 1/2 |v||T| at 60deg
-        dot_bound_upper = -0.5 * sqrt(3) * self.vel.length() * self.target_vec.length()  # dot product equal to √3/2 |v||T| at 150deg
+        dot_bound_upper = -0.5 * self.vel.length() * self.target_vec.length()  # dot product equal to √3/2 |v||T| at 150deg
         # print(self.target_vec.length())
         if dotprod > dot_bound_lower:  # outward spiral
             # print(get_angle(self.vel, self.target_vec))
-            self.geo_prog = self.__class__.geo_prog
+            self.Q = self.__class__.Q
             self.dtheta = self.__class__.dtheta
 
         elif dotprod < dot_bound_upper:  # inward spiral
             # print(get_angle(self.vel, self.target_vec))
-            self.geo_prog = self.__class__.geo_prog ** -1  # inverse geo_prog to force inward spiral turn
-            self.dtheta = self.__class__.dtheta * 2/3  # decrease dtheta for a tighter turn
+            self.Q = (1 * self.__class__.Q) ** -1  # increase geo_prog and invert for a tighter inward spiral turn
+            # self.dtheta = self.__class__.dtheta * 2 / 3  # decrease dtheta for a tighter turn
+            self.dtheta = self.__class__.dtheta
 
     def get_spiral_param(self):
         """ Adjust class parameters with varying FPS so trajectories account for time-steps """
         actual_fps = clamp(self.game.fps, 20, 120)  # get actual fps limited to 20 FPS minimum, 120 FPS max
-        self.dtheta = self.dtheta * TARGET_FPS / actual_fps
-        self.Qrot = self.__class__.Qrot * TARGET_FPS / actual_fps
-        self.spiral_b = log(self.Qrot)/(2*pi)
-        self.geo_prog = e ** (self.spiral_b * self.dtheta)
+        # self.dtheta = self.dtheta * TARGET_FPS / actual_fps
+        self.Q = self.Q * TARGET_FPS / actual_fps
+        # self.spiral_b = log(self.Qrot) / (2 * pi)
+        # self.geo_prog = e ** (self.spiral_b * self.dtheta)
 
     def spiral_turn(self):
         """ Time- step independent spiral steering: rot_direction determines clockwise or anticlockwise turn"""
 
-        # find new velocity vector from initial vel and radius vectors to the origin of the spiral path
-        prev_rad = get_radius_vector(self.vel, self.dtheta, self.geo_prog, self.rot_direction)  # radius from spiral origin to position on previous iteration
-        # self.current_rad = vec_trans(prev_rad, prev_rad.length()*(self.geo_pro), self.theta, direction)
-        final_rad = vec_trans(prev_rad, prev_rad.length()*(self.geo_prog**2), 2*self.dtheta, self.rot_direction)  # radius from origin after self.pos updated with new_vel
-        self.vel = prev_rad - final_rad - self.vel  # New vel vector the difference between prior rad, current velocity and the final rad vectors
+        # find new velocity vector from velocity on previous iteration
+
+        new_vel = vec_rotate(self.vel, self.__class__.dtheta_sin, self.__class__.dtheta_cosine, self.rot_direction)  # rotate current velocity vector
+        new_vel *= self.Q  # resize by geo_progression
+        self.vel = new_vel  # update velocity
 
         # clamp speed
         speed = self.vel.length()
         if speed > self.max_speed:
             self.vel *= self.max_speed / speed
+        elif speed < self.min_speed:
+            self.vel *= self.min_speed / speed
 
         # For log_runtime_data
         # log_spiral_data(
         #     self,
-        #     self.spiral_b,
         #     self.dtheta,
-        #     self.geo_prog,
-        #     prev_rad.length(),
-        #     final_rad.length(),
+        #     self.Q,
         #     self.vel.length()
         # )
 
@@ -1152,7 +1147,7 @@ class Dartfish(Enemy):
 
         self.rot_direction = self.get_rot_direction()
         self.change_trajectory()
-        self.get_spiral_param()
+        # self.get_spiral_param()
         self.spiral_turn()
         self.direction = normalise(self.vel)
 
@@ -1163,10 +1158,10 @@ class Spinefish(Dartfish):
     refkey = 'spinefish'
     hitpoints = 20
     vel = vec(4, 0)  # initial velocity
-    max_speed = 6
+    min_speed = 4
+    max_speed = 8
 
     def __init__(self, game, x, y):
-
         super().__init__(game, x, y)
 
         self.vel = Spinefish.vel

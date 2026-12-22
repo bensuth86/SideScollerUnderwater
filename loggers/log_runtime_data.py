@@ -9,15 +9,25 @@ LOG_FILE = os.path.join(
     "dartfish_spiral_data.csv"
 )
 
+#
+with open(LOG_FILE, "w", newline="") as file:
+    writer = csv.writer(file)
 
-def log_spiral_data(self, spiral_b, dtheta, geo_prog,
-                    prev_rad, final_rad, vel):
+    writer.writerow([
+        "timestamp",
+        "dtheta",
+        "Q",
+        "vel",
+    ])
+
+
+def log_spiral_data(self, dtheta, Q, vel):
     """Record Dartfish spiral variables once per second."""
 
     current_time = time.monotonic()
 
     # Limit logging to one sample per second per instance
-    if current_time - self._last_spiral_log_time < 1.0:
+    if current_time - self._last_spiral_log_time < 0.02:
         return
 
     self._last_spiral_log_time = current_time
@@ -29,24 +39,18 @@ def log_spiral_data(self, spiral_b, dtheta, geo_prog,
 
     with open(LOG_FILE, "a", newline="") as file:
         writer = csv.writer(file)
-
-        if write_header:
-            writer.writerow([
-                "timestamp",
-                "spiral_b",
-                "dtheta",
-                "geo_prog",
-                "prev_rad",
-                "final_rad",
-                "vel",
-            ])
+    #
+    #     if write_header:
+    #         writer.writerow([
+    #             "timestamp",
+    #             "dtheta",
+    #             "Q",
+    #             "vel",
+    #         ])
 
         writer.writerow([
             datetime.now().isoformat(timespec="milliseconds"),
-            spiral_b,
             dtheta,
-            geo_prog,
-            prev_rad,
-            final_rad,
+            Q,
             vel,
         ])

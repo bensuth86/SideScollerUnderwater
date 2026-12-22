@@ -1,5 +1,6 @@
 import pytmx
 import pygame
+import logging
 
 from string import ascii_uppercase
 
@@ -7,6 +8,8 @@ from ..helpers import clamp
 from ..settings import SCREENWIDTH, SCREENHEIGHT
 from random import choice
 from loggers import check_valid_grid
+
+logger = logging.getLogger(__name__)
 
 
 class Grid(pygame.sprite.Group):
@@ -146,7 +149,7 @@ class TiledMap:
                     valid.append((col, row))
 
         self.valid_spawn_tiles = valid
-        print(f"[SPAWNS] Found {len(valid)} valid spawn tiles.")
+        logger.info(f"Found {len(valid)} valid spawn tiles.")
 
     def get_random_spawn_point(self):
         """

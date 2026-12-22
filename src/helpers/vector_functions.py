@@ -55,17 +55,16 @@ def turn_direction(vector1, vector2):
     return rot_direction
 
 
-def vec_trans(vector_in, const, angle, direction):
+def vec_rotate(vector_in, angle_sin, angle_cosine, direction):
     """ Rotate input vector by angle (rot matrix) clockwise or anticlockwise per direction, then resize by variable const
     vector_in: vec(x, y)
-    constant variable
-    angle: radians
+    angle_sin:  e.g. 0.5 for 30deg
+    angle_cosine: e.g. √3/2 for 30deg
     direction: -1, 1"""
     vector_out = vec(0, 0)  # starting radius from origin
-    vector_out.x = (vector_in.x * cos(angle) - (direction * vector_in.y * sin(angle)))
-    vector_out.y = (direction * vector_in.x * sin(angle) + (vector_in.y * cos(angle)))
-    vector_out = vector_out.normalize()  # unit vector
-    return vector_out * const
+    vector_out.x = (vector_in.x * angle_cosine - (direction * vector_in.y * angle_sin))
+    vector_out.y = (direction * vector_in.x * angle_sin + (vector_in.y * angle_cosine))
+    return vector_out
 
 
 def get_angle(vec1, vec2):
