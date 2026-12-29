@@ -1,7 +1,7 @@
 from pygame import Rect, Vector2
 
 from ..settings import SCREENWIDTH, SCREENHEIGHT
-from loggers import camera_lerp, detectNan_infinite_drift
+from loggers import log_camera_lerp, log_infinite_drift
 
 import logging
 
@@ -32,8 +32,8 @@ class Camera:
         self.pos.y += (y_offset - self.pos.y) * lerp_factor
 
         # --- Debug ---
-        camera_lerp(lerp_factor)  # expected lerp 0 < f < 1
-        detectNan_infinite_drift(self.pos, old_pos)
+        log_camera_lerp(lerp_factor)  # expected lerp 0 < f < 1
+        log_infinite_drift(self.pos, old_pos)
 
     def parallax_scrolling(self, surface, background_image):
         """ Entity.rect moves by a fraction of camera offset e.g. 1/2 self.rect.x, 1/2 self.rect.y"""

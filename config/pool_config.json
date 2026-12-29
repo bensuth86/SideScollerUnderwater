@@ -1,11 +1,11 @@
 {
   "torpedo": {
     "class": "Torpedo",
-    "size": 20
+    "size": 15
   },
   "harpoon": {
     "class": "Harpoon",
-    "size": 5
+    "size": 15
   },
   "mine": {
     "class": "Mine",
@@ -21,6 +21,10 @@
   },
   "spinefish": {
     "class": "Spinefish",
+    "size": 15
+  },
+    "humanmob": {
+    "class": "HumanMob",
     "size": 15
   }
 }

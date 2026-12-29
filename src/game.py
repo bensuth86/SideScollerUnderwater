@@ -13,10 +13,11 @@ from .systems import TiledMap, Camera, ObjectPool
 from .ui.hud import draw_sprite_bar, draw_text, draw_grid, draw_ray
 from src import sprites
 from .sprites import Pickup, Player, Missile
-from loggers import performance_FPS_monitoring, check_sprite_size, check_extreme_vel, left_map_bounds
+from loggers import log_FPS_monitoring, log_sprite_size, log_extreme_vel, log_left_map_bounds
 
 logger = logging.getLogger(__name__)
 # TODO Pause screen - apply pygame.event.wait() for static screens
+
 
 class Game:
 
@@ -86,28 +87,37 @@ class Game:
         self.sounds_path = base / rel_paths["sounds"]
 
     def _load_images(self):
+        """Load and cache all sprite images from spritesheets, resizing where necessary."""
 
-        """Load and cache all sprite images from spritesheets- resize where necessary."""
+        self.images = {}
 
         # Effects
-        self.effects_images = load_spritesheets("effects")
+        self.images['effects'] = load_spritesheets("effects")
 
-        # resize effects for consistent tile scaling
-        self.effects_images['enemydeath4x4'] = resize_images(self.effects_images.get('enemydeath'), (4 * self.map.tilesize, 4 * self.map.tilesize))
-        self.effects_images['explosion4x4'] = resize_images(self.effects_images.get('explosion'), (4 * self.map.tilesize, 4 * self.map.tilesize))
+        # Resize effects for consistent tile scaling
+        self.images['effects']['enemydeath4x4'] = resize_images(
+            self.images['effects'].get('enemydeath'),
+            (4 * self.map.tilesize, 4 * self.map.tilesize)
+        )
+
+        self.images['effects']['explosion4x4'] = resize_images(
+            self.images['effects'].get('explosion'),
+            (4 * self.map.tilesize, 4 * self.map.tilesize)
+        )
 
         # Pickups
-        self.pickup_images = load_spritesheets("PickUps")
+        self.images['pickups'] = load_spritesheets("PickUps")
 
         # Mobile sprites
-        self.mobile_sprite_images = load_spritesheets("mobs", "player", "weapons")
+        self.images['mobile_sprites'] = load_spritesheets(
+            "mobs", "humanmob", "player", "weapons"
+        )
 
-        logger.info("[INFO] effects, pickups, mobs, player, weapons images loaded")
-
+        logger.info("[INFO] All sprite images loaded")
         # --- Debug ---
-        check_sprite_size(self.effects_images, self.map.tilesize)
-        check_sprite_size(self.pickup_images, self.map.tilesize)
-        check_sprite_size(self.mobile_sprite_images, self.map.tilesize)
+        log_sprite_size(self.images['effects'], self.map.tilesize)
+        log_sprite_size(self.images['pickups'], self.map.tilesize)
+        log_sprite_size(self.images['mobile_sprites'], self.map.tilesize)
 
     def _load_mesh(self):
         """     Load all .npy mesh files defined in self.mesh_config into NumPy arrays.
@@ -212,8 +222,10 @@ class Game:
         # init sprite groups
         self.mob_sprites = pygame.sprite.Group()  # TESTING ONLY
         self.hold_sprites = pygame.sprite.Group()  # sprites to be deleted- group for visual effects only
-        self.active_sprites = pygame.sprite.LayeredUpdates()  # for drawing only
+        self.sprites_to_draw = pygame.sprite.LayeredUpdates()  # for drawing only
         self.fx_sprites = pygame.sprite.Group()
+
+        self.hold_sprites_limit = 10  # Limit total sprites group can hold
 
         tmxdata = self.map.tmxdata
 
@@ -223,23 +235,20 @@ class Game:
         if pickups_layer.visible:
             for tile in pickups_layer:
                 pickup_sprite = Pickup(self, tile.x, tile.y, tile.width, tile.height, tile.image, tile.name)
-                # self.active_sprites.add(pickup_sprite)
 
-        # generate mobile sprites from TiledMap object layers
+        # --- Generate mobile sprites from TiledMap object layers ---
 
         for key, tog in self.map.tmxdata.layernames.items():  # ttl - TiledObjectGroup
             if tog.visible:
                 if key == 'players':
                     for player in tog:
                         self.player = Player(self, player.x, player.y)  # xpos, ypos, width, height
-                        # self.all_sprites.add(self.player)
 
                 if key == 'obstacles':
                     for obstacle in tog:
                         if obstacle.name == 'Mine':
-                            mine = self.objectpools['mine'].borrow_object()
-                            x, y = obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2
-                            mine.activate(x, y)
+                            minex, miney = obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2
+                            self.objectpools['mine'].borrow_object(minex, miney)
 
         # --- Generate enemies ---
         # generate enemies from TiledMap object layers
@@ -254,11 +263,8 @@ class Game:
             else:
                 mobkey = 'dartfish'
 
-            mob = self.objectpools[mobkey].borrow_object()
-            x, y = enemy.x + enemy.width / 2, enemy.y + enemy.height / 2
-            mob.activate(x, y)
-
-            self.mob_sprites.add(mob)  # TESTING ONLY
+            mobx, moby = enemy.x + enemy.width / 2, enemy.y + enemy.height / 2
+            self.objectpools[mobkey].borrow_object(mobx, moby)
 
     def run(self):
 
@@ -338,85 +344,95 @@ class Game:
             if sprite.next_grid not in self.map.active_gridrefs:
 
                 if isinstance(sprite, Missile):
+                    sprite.active = False  # Non-active sprites returned to Pool at game update
+
+    def update_static_sprites(self, layer, grid_ref):
+
+        grid = self.map.layers[layer][grid_ref]
+        self.sprites_to_draw.add(*grid.sprites())
+
+    def update_mobile_sprites(self, layer, grid_ref, dt_scaled):
+        """ For sprites inmobile map layers, call sprite update(), then update sprite velocity/ position.  Update each sprite current grid (if applicable).
+        Return inactive sprites to their object pool"""
+
+        sprites_to_transfer = []  # transfer sprite to new grid
+
+        # --- 1. Call update for active grids ---
+        grid = self.map.layers[layer][grid_ref]
+        # grid.update()
+
+        # --- Update individual sprite positions then check for platform collision
+        for sprite in grid:
+            sprite.update()
+            velocity = sprite.vel * dt_scaled  # adjust velocity so frame_rate independent
+            sprite.pos += velocity  # Update sprite positions (frame-rate independent)
+
+            sprite.hitrect.centerx = sprite.pos.x + (sprite.direction.x * sprite.HRoffset)
+            sprite.handle_platform_collision(0)  # detect along x axis
+
+            sprite.hitrect.centery = sprite.pos.y + (sprite.direction.y * sprite.HRoffset)
+            sprite.handle_platform_collision(1)  # detect along y axis
+
+            if sprite.crossed_grid_boundary():
+                sprites_to_transfer.append(sprite)
+
+            self.sprites_to_draw.add(sprite)
+
+            # --- 2. Return non-active sprites to object Pools
+            if not sprite.active:
+                if sprite.__class__.__name__ != ("Player"):
                     self.objectpools[sprite.refkey].rtrn_object(sprite)
 
-    def update_active_grids(self):
-        """ For mobile map layers, call sprite update() for active grids (spritegroups).  Then update individual sprite positions
-        Finally transfer marked sprites to new grids"""
+            # --- Debug ---
+            log_extreme_vel(sprite)
+            log_left_map_bounds(sprite, self.map)
 
-        dt_scaled = self.dt * TARGET_FPS  # dt proportional to framerate for consistent movement
-
-        sprites_to_transfer = []
-
-        # --- Call update for active grids ---
-        for grid_ref in self.map.active_gridrefs:
-            for layer in self.map.mobile_layers:
-                grid = self.map.layers[layer][grid_ref]
-                grid.update()
-
-                # --- Update individual sprite positions then check for platform collision
-                for sprite in grid:
-                    self.active_sprites.add(sprite)
-                    velocity = sprite.vel * dt_scaled  # adjust velocity so frame_rate independent
-                    sprite.pos += velocity  # Update sprite positions (frame-rate independent)
-
-                    sprite.hitrect.centerx = sprite.pos.x + (sprite.direction.x * sprite.HRoffset)
-                    sprite.handle_platform_collision(0)  # detect along x axis
-
-                    sprite.hitrect.centery = sprite.pos.y + (sprite.direction.y * sprite.HRoffset)
-                    sprite.handle_platform_collision(1)  # detect along y axis
-
-                    if sprite.flag_transfer_sprite():
-                        sprites_to_transfer.append(sprite)
-
-                    # --- Debug ---
-                    check_extreme_vel(sprite)
-                    left_map_bounds(sprite, self.map)
-
-        # --- 4. Transfer sprites between grids ---
+        # --- 3. Transfer sprites between grids ---
         if sprites_to_transfer:
             self.transfer_sprites(sprites_to_transfer)  # transfer flagged sprites to new grid
 
     def update_holdsprites(self):
 
-        sprites_to_return = []
-
         for sprite in self.hold_sprites:
             sprite.vel *= 0.98  # apply velocity damping
             sprite.pos += sprite.vel
 
-            # Queue sprite for return to object pool if animation ended
-            if sprite.check_anim_end(sprite.current_animation):
-                sprites_to_return.append(sprite)
-            # Queue sprite for return if off-screen
+            # Deactivate sprite for return to object pool if animation ended
+            if sprite.check_anim_end():
+                sprite.active = False
+            # Deactivate sprite for return if off-screen
             elif sprite.gridref not in self.map.active_gridrefs:
-                sprites_to_return.append(sprite)
+                sprite.active = False
 
-            # ---  Return pooled sprites ---
-        for sprite in sprites_to_return:
-            self.objectpools[sprite.refkey].rtrn_object(sprite)
+            # Deactivate sprite for return if hold_sprites is full
+            if len(self.hold_sprites) > self.hold_sprites_limit:
+                sprite.active = False
+
+            # Return sprite to pool
+            if not sprite.active:
+                self.objectpools[sprite.refkey].rtrn_object(sprite)
 
     def update(self):
         """Game Loop - Update"""
+        dt_scaled = self.dt * TARGET_FPS  # dt proportional to framerate for consistent movement
 
-        self.active_sprites.empty()
+        self.sprites_to_draw.empty()
 
-        # --- 2. Update list of active grids ---
+        # --- 1. Update list of active grids ---
         self.map.get_active_grids()  # grids which are on screen and adjacent to screen boundaries
 
-        # --- 3. Update stationary sprites in active grids ---
         for grid_ref in self.map.active_gridrefs:
+            # --- 2. Update stationary sprites in active grids ---
             for layer in self.map.stationary_layers:
-                sprgroup = self.map.layers[layer][grid_ref]
-                self.active_sprites.add(*sprgroup.sprites())
+                self.update_static_sprites(layer, grid_ref)
+                # --- 3. Update mobile sprites in active grids ---
+            for layer in self.map.mobile_layers:
+                self.update_mobile_sprites(layer, grid_ref, dt_scaled)
 
-        # --- 4. Update mobile sprites in active grids ---
-        self.update_active_grids()
-
-        # --- 5. Update hold sprites ---
+        # --- 4. Update hold sprites ---
         self.update_holdsprites()
 
-        # --- 1. Update camera ---
+        # --- 5. Update camera ---
         self.camera.update(self.player)  # change camera rect position according to player position (centred on player rect)
         # for mob in self.mob_sprites:
         #     self.camera.update(mob)
@@ -424,7 +440,7 @@ class Game:
         # ---------------------------------------------
         #   Debug / Performance Monitoring
         # ---------------------------------------------
-        performance_FPS_monitoring(self.fps)
+        # performance_FPS_monitoring(self.fps)
 
     def draw(self):
         """Render one full game frame: map, sprites, HUD, and optional debug layers."""
@@ -451,7 +467,7 @@ class Game:
         # ---------------------------------------------
         #   Draw Game Sprites
         # ---------------------------------------------
-        for sprite in self.active_sprites:
+        for sprite in self.sprites_to_draw:
             # Skip non-critical FX under low FPS
             if critical_only and getattr(sprite, "priority", "") == "fx":
                 continue
@@ -479,11 +495,10 @@ class Game:
         # --- Mine countdown numbers ---
         for grid in self.map.layers['obstacles'].values():
             for sprite in grid:
-                if sprite.refkey == 'mine' and sprite.active:
+                if sprite.refkey == 'mine' and sprite.armed:
                     draw_text(self, str(int(sprite.countdown + 1)), 50, RED,
                     sprite.rect.centerx - self.camera.pos.x,
                     sprite.rect.centery - self.camera.pos.y)
-
 
         # ---------------------------------------------
         #   Testing + Debug (Heavy Overlays)

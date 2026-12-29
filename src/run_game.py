@@ -1,5 +1,6 @@
 # run_game.py
-
+from os import environ
+environ.setdefault("SDL_AUDIODRIVER", "directsound")
 import pygame
 from .settings import TITLE, SCREENWIDTH, SCREENHEIGHT
 from .game import Game

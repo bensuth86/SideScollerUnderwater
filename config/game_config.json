@@ -18,6 +18,7 @@
     "daddyfish": "src.sprites.Daddyfish",
     "dartfish": "src.sprites.Dartfish",
     "spinefish": "src.sprites.Spinefish",
+    "humanmob" : "src.sprites.HumanMob",
     "mine": "src.sprites.Mine"
   }
 }

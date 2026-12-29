@@ -7,7 +7,7 @@ from string import ascii_uppercase
 from ..helpers import clamp
 from ..settings import SCREENWIDTH, SCREENHEIGHT
 from random import choice
-from loggers import check_valid_grid
+from loggers import log_valid_grid
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class TiledMap:
 
         # Layers that contain moving entities
         self.stationary_layers = ["pickups"]  # sprites always within assigned grid
-        self.mobile_layers = {"players", "obstacles", "weapons", "enemies"}  # sprites can move from grid to grid
+        self.mobile_layers = ["players", "obstacles", "weapons", "enemies"]  # sprites can move from grid to grid
 
         self.active_gridrefs = []
 
@@ -113,7 +113,7 @@ class TiledMap:
 
         # --- Debug ---
         for gridref in self.active_gridrefs:
-            check_valid_grid(gridref, None, self.grid_coords)
+            log_valid_grid(gridref, None, self.grid_coords)
 
         return self.active_gridrefs
 

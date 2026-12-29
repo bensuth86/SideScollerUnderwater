@@ -8,7 +8,7 @@ from .settings import TARGET_FPS
 from .pickup_config import PICKUP_CATGRY
 from .helpers import normalise, rect_to_vectors, sign, interval_trigger, vec_intersect, vec_rotate, clamp
 from .visual_effects import SmokeParticle
-from loggers import check_valid_grid, log_spiral_data
+from loggers import log_valid_grid, log_spiral_data
 
 vec = pygame.Vector2  # 2D vector - x = vec.x  y = vec.y
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ class StaticSprite(pygame.sprite.Sprite):
         self.map_layer = self.__class__.map_layer
         self.draw_layer = 1  # draw_order
         self.priority = True  # used to deprioritize FX when FPS is low
+        self.active = False  # active = True/ False - Borrow/ return to object Pool
 
     def get_map_tile(self):
         """ Return tile index position where sprite rect.center located"""
@@ -42,7 +43,7 @@ class StaticSprite(pygame.sprite.Sprite):
         grid_x = int(self.hitrect.centerx // self.game.map.gridwidth)
         grid_y = int(self.hitrect.centery // self.game.map.gridheight)
         gridref = f"{self.game.map.x_coords[grid_x]}{self.game.map.y_coords[grid_y]}"
-        check_valid_grid(gridref, self, self.game.map.grid_coords)
+        log_valid_grid(gridref, self, self.game.map.grid_coords)
         return gridref
 
     def get_adjacent_grids(self):
@@ -62,10 +63,12 @@ class StaticSprite(pygame.sprite.Sprite):
             for j in range(y_min, y_max + 1)
         ]
 
+        # For logging
         for gridref in self.adjacent_grids:
-            check_valid_grid(gridref, self, self.game.map.grid_coords)
+            log_valid_grid(gridref, self, self.game.map.grid_coords)
 
     def add_to_map_layer(self):
+
         self.gridref = self.get_gridref()
         self.game.map.layers[self.map_layer][self.gridref].add(self)  # add sprite to new grid
 
@@ -126,8 +129,8 @@ class Mobile_sprite(StaticSprite):
         self.game = game
 
         # Base image and reference (for rotation and flipping)
-        ref_key = self.__class__.refkey
-        self.ref_image = game.mobile_sprite_images[ref_key][0]
+        refkey = self.__class__.refkey
+        self.ref_image = game.images['mobile_sprites'][refkey][0]  # default sprite image
         self.image = self.ref_image.copy()
         self.rect = self.image.get_rect()
         self.rect.center = ((x + self.rect.width / 2), (y + self.rect.height / 2))
@@ -145,14 +148,16 @@ class Mobile_sprite(StaticSprite):
         self.vel = vec(0, 0)
         self.transfer = False
         self.damaged = False
+        self.active = False
 
         # Animation
         self.refresh_rate = 0.2  # seconds per frame
-        self.actionvar = "idle"
-        self.newaction = "idle"
+        # self.actionvar = "idle"
+        self.default_reel = ("mobile_sprites", refkey)  # (dictionary, animation reel)
+        self.current_reel = ("mobile_sprites", refkey)  # (dictionary, animation reel)
+        self.new_reel = ("mobile_sprites", refkey)  # (dictionary, animation reel)
         self.timer = 0.0
         self.current_frame_index = 0
-        self.current_animation = []
         self.setup_hitrect()
 
     def setup_hitrect(self):
@@ -162,13 +167,12 @@ class Mobile_sprite(StaticSprite):
         self.hitrect = pygame.Rect(0, 0, size, size)
         self.hitrect.center = self.pos + (normalise(self.direction) * self.HRoffset)
 
-    def activate(self, new_x, new_y, rtn=0):
-
-        self.spawn_pos = vec(new_x, new_y)
-        self.pos = vec(new_x, new_y)
+    def activate(self, new_x, new_y):
+        """ Called when sprite borrowed from object pool. """
+        self.spawn_pos = vec(new_x, new_y)  # initial sprite position saved
+        self.pos = vec(new_x, new_y)  # variable sprite position
         self.hitrect.center = self.pos + (normalise(self.direction) * self.HRoffset)
-        # self.rect_rtn = rtn
-
+        self.active = True  # Setting to False triggers return to Object Pool
         self.add_to_map_layer()
 
     def apply_mesh_vector(self, mesh_type):
@@ -178,13 +182,13 @@ class Mobile_sprite(StaticSprite):
         anti_g_vec = vec(mesh_ele[0], mesh_ele[1])
         self.vel += anti_g_vec / self.__class__.mass
 
-    def flag_transfer_sprite(self):
+    def crossed_grid_boundary(self):
         """ If sprite has moved to a new grid flag sprite for update in main game update"""
         new_ref = self.get_gridref()
         if new_ref != getattr(self, "gridref", None):
             self.transfer = True
             self.next_grid = new_ref
-            check_valid_grid(new_ref, self, self.game.map.grid_coords)
+            log_valid_grid(new_ref, self, self.game.map.grid_coords)  # logging fnc
             return True
         return False
 
@@ -244,20 +248,28 @@ class Mobile_sprite(StaticSprite):
 
             return hits
 
-    def change_action(self, anim_reel, newaction):
-        """ change action from e.g. jumping to falling.  First check current action to see if action has actually changed then return new actionvar"""
-        if self.actionvar != newaction:
-            self.actionvar = newaction
+    def switch_reel(self, new_reel):
+        """Updates the active animation state (e.g., from jumping to falling) when `new_reel` changes.
+
+        :param new_reel: A tuple of `(category_key, animation_key)` used to look up the
+            list of animation frames in the nested `self.game.images` dictionary.
+        :type new_reel: tuple[str, str]
+        """
+        if self.current_reel != new_reel:
+            self.current_reel = new_reel
             self.timer = 0  # set timer at start of animation.  Resets to zero when switching to other animation
             self.current_frame_index = 0  # first animation slide
-            self.current_animation = anim_reel[self.actionvar]
 
     def rotate_about_centre(self, angle):
-
-        angle = (angle // 5) * 5
+        """Rotates the reference sprite around its center in 5-degree increments.
+        Update spriterect after sprite image rotated
+        param; angle: Target rotation angle in degrees
+        :return: A tuple containing the rotated surface and its re-centered rect- [pygame.Surface, pygame.Rect].
+        """
+        angle = (angle // 5) * 5  # round angle so rotates in increments of 5 degrees
         surf = pygame.transform.rotate(self.ref_image, angle)  # rotate image
         # offset = centre + (origin - centre).rotate(-angle)  # rotate image around a pivot point. e.g. centre of screen
-        new_rect = surf.get_rect(center=self.pos)  # replace self.pos with offset it rotating about a pivot
+        new_rect = surf.get_rect(center=self.pos)  # replace self.pos with offset if rotating about a pivot
         return surf, new_rect
 
     def transform_image(self):
@@ -269,22 +281,29 @@ class Mobile_sprite(StaticSprite):
 
         self.image, self.rect = self.rotate_about_centre(angle)
 
-    def animate(self, anim_reel):
-        """Update current animation frame and transform image"""
+    def animate(self, slides):
+        """Update current animation frame """
+        """Switches to next animation slide (image) depending on increment rate .
+        :param slides: Ordered list of surfaces/images- list[pygame.Surface1, pygame.Surface2 ...].
+        """
 
-        self.current_frame_index = int((self.timer // self.refresh_rate) % len(anim_reel))  # must be before self.timer updated for check_anim_end to work
-        self.timer += self.game.dt
-        self.ref_image = anim_reel[self.current_frame_index]
+        self.current_frame_index = int((self.timer // self.refresh_rate) % len(slides))  # must be before self.timer updated for check_anim_end to work
+        self.ref_image = slides[self.current_frame_index]  # get slide
+        self.timer += self.game.dt  # increment timer
         # self.image.fill(RED)
 
-    def check_anim_end(self, anim_reel):
+    def check_anim_end(self):
         """ check if animation will end & return to 1st frame on next game loop"""
-
-        if int((self.timer // self.refresh_rate) % len(anim_reel)) < self.current_frame_index:
+        animation_slides = self.game.images[self.current_reel[0]][self.current_reel[1]]
+        if int((self.timer // self.refresh_rate) % len(animation_slides)) < self.current_frame_index:
             return True
 
     def damage_effect(self):
-
+        """Applies a temporary red flash effect to the sprite when damaged.
+        When `self.damaged` is True, this method steps through the `self.damage_alpha` iterator each frame to multiply
+         the sprite's surface with a red tint at increasing alpha levels. Once the iterator is exhausted, it resets the
+        damage state and reinitializes the alpha sequence for future hits.
+        """
         if self.damaged:
             try:
                 alpha = next(self.damage_alpha)
@@ -294,8 +313,14 @@ class Mobile_sprite(StaticSprite):
                 self.damage_alpha = iter(range(0, 255, 55))  # reset for next hit
 
     def draw(self):
-
-        self.animate(self.current_animation)
+        """ Extract animation slides (list of images) where current reel is tuple of(category_key, animation_key
+            Call animate method to switch slides incrementally
+            Call transform image method which rotates. flips sprite image
+            call damage_effect method
+            Offset sprite image according to game camera position)
+        """
+        animation_slides = self.game.images[self.current_reel[0]][self.current_reel[1]]
+        self.animate(animation_slides)
         self.transform_image()
         self.damage_effect()
         offset_x, offset_y = self.game.camera.apply(self)
@@ -310,7 +335,7 @@ class Missile(Mobile_sprite):
 
         super().__init__(game, x, y)
 
-        self.current_animation = self.game.mobile_sprite_images[self.__class__.refkey]
+        self.current_animation = self.game.images['mobile_sprites'][self.__class__.refkey]
         self.HRoffset = self.rect.width * self.__class__.HRoff_pct  # offset from rect.center so hitrect positioned at front of missile
         self.setup_hitrect()
 
@@ -321,12 +346,14 @@ class Missile(Mobile_sprite):
         self.hitrect = pygame.Rect(self.rect.centerx, self.rect.centery, HRwidth, HRheight)
         self.hitrect.center = self.pos + (normalise(self.direction) * self.HRoffset)  # offset hitrect from centre
 
-    def activate(self, player):
+    def activate(self, x, y):
         """ On player.shoot() borrow missile sprite from pool, set position offset from player, direction and add to weapons map_layer"""
-        self.direction = player.aim_direction
+        self.active = True
+        self.direction = self.game.player.aim_direction
+
         # set position such that hitrect located at player_rect center
-        self.spawn_pos = vec(player.pos.x, player.pos.y)
-        self.pos = vec(player.pos.x, player.pos.y)
+        self.spawn_pos = vec(x, y)
+        self.pos = vec(x, y)
         self.hitrect.center = self.pos
         self.pos = self.pos - (self.HRoffset * normalise(self.direction))
 
@@ -373,8 +400,9 @@ class Harpoon(Missile):
         hits = self.collide_sprites(self.hitrect, 'enemies')
         if hits:
             hits[0].take_damage(10)
-
-            self.game.objectpools[self.refkey].rtrn_object(self)
+            self.remove(self.game.map.layers[self.map_layer][self.gridref])
+            # self.game.objectpools[self.refkey].rtrn_object(self)
+            self.active = False
             choice(self.game.ambient_sounds['mob_hit']).play()
 
     def collide_mines(self):
@@ -382,7 +410,8 @@ class Harpoon(Missile):
         hits = self.collide_sprites(self.hitrect, 'obstacles')  # mine collision 'kill' sprite -return to object pool
         if hits:
             if hits[0].refkey == 'mine':
-                self.game.objectpools[self.refkey].rtrn_object(self)
+                # self.game.objectpools[self.refkey].rtrn_object(self)
+                self.active = False
 
     def update(self):
 
@@ -417,8 +446,8 @@ class Torpedo(Missile):
             self.vel = vec(0, -2)  # explosion rises
             self.explode()
 
-            self.add(self.game.hold_sprites)
-            self.remove(self.game.map.layers[self.map_layer][self.gridref])
+            # self.add(self.game.hold_sprites)
+            # self.remove(self.game.map.layers[self.map_layer][self.gridref])
             return True
 
     def collide_enemy(self):
@@ -437,7 +466,7 @@ class Torpedo(Missile):
         for hit in self.collide_sprites(self.hitrect, "obstacles"):
             if hit.refkey == "mine":
                 hit.countdown = 0
-                hit.active = True
+                hit.armed = True
                 hit.vel = self.vel * 0.0625  # transfer momentum to the mine
                 self.vel *= 0.25
                 return True
@@ -459,12 +488,12 @@ class Torpedo(Missile):
         self.inflict_damage('players', 800)  # inflict damage on sprites within radius
         self.inflict_damage('enemies', 1300)
 
+        # update animation reel to explosion animation
+        self.new_reel = ("effects", "explosion")
+        self.switch_reel(self.new_reel)  # change self.actionvar to new action
+        choice(self.game.ambient_sounds['torpedo_explode']).play()
         self.add(self.game.hold_sprites)
         self.remove(self.game.map.layers['weapons'][self.gridref])
-
-        # update animation reel to explosion animation
-        self.change_action(self.game.effects_images, 'explosion')  # change self.actionvar to new action
-        choice(self.game.ambient_sounds['torpedo_explode']).play()
 
     def update(self):
 
@@ -488,10 +517,10 @@ class Mine(Mobile_sprite):
         self.affect_rad = 9 * game.map.tilesize  # radius for area of affect.  Countdown timer activated if player within affect_rad
         self.damage_constant = (0.5 * self.affect_rad) ** 3 / 2  # constant for damage to sprites within affect_rad inversely proportional to distance squared
 
-        self.active = False
+        self.armed = False
         self.countdown = 3  # countdown timer seconds
 
-        self.current_animation = self.game.mobile_sprite_images[self.refkey]
+        self.current_animation = self.game.images['mobile_sprites'][self.refkey]
         self.refresh_rate = 0.1  # rate animation changes slide (0.5 - changes twice per second)
 
         self.setup_hitrect()
@@ -510,8 +539,8 @@ class Mine(Mobile_sprite):
 
     def trigger(self, delay=3.0):
         """Activate the mine with a countdown timer."""
-        if not self.active:
-            self.active = True
+        if not self.armed:
+            self.armed = True
             self.countdown = delay
 
     def explode(self):
@@ -523,7 +552,8 @@ class Mine(Mobile_sprite):
         # Remove from map, move to hold group, trigger explosion animation
         self.remove(self.game.map.layers[self.map_layer][self.gridref])
         self.add(self.game.hold_sprites)
-        self.change_action(self.game.effects_images, "explosion4x4")
+        self.new_reel = ("effects", "explosion")
+        self.switch_reel(self.new_reel)
 
         choice(self.game.ambient_sounds["mine_explode"]).play()
 
@@ -545,14 +575,14 @@ class Mine(Mobile_sprite):
                 if sprite is not self and getattr(sprite, "refkey", None) == "mine":
                     displacement = vec(sprite.hitrect.center) - vec(self.hitrect.center)
                     distance_tiles = displacement.length() / self.game.map.tilesize
-                    sprite.active = False  # override if mine is already active
-                    sprite.trigger(delay=0.02 * distance_tiles)  # slightly faster reaction chain
+                    sprite.armed = False  # override if mine is already armed
+                    sprite.trigger(delay=0.02 * distance_tiles)  # countdown proportional to gap between mines
 
     def update(self):
         """Update mine state — activate, countdown, and explode."""
         self.get_adjacent_grids()
 
-        if self.active:
+        if self.armed:
             self.countdown -= self.game.dt
             if self.countdown <= 0:
                 self.explode()
@@ -593,15 +623,16 @@ class Player(Mobile_sprite):
 
         # Animation
         self.actionvar = "player_idle"
-        self.newaction = "player_idle"
-        self.current_animation = game.mobile_sprite_images[self.actionvar]
+        self.new_reel = ("mobile_sprites", "player_idle")
+        self.current_animation = game.images['mobile_sprites'][self.actionvar]
         self.refresh_rate = 0.15  # rate animation changes slide (0.5 - changes twice per second)
 
         # State
+        self.active = True
         self.dead = False
         self.damaged = False
 
-    def apply_clamps(self):
+    def clamp_hitpoints(self):
 
         self.hitpoints = clamp(self.hitpoints, 0, Player.hitpoints)
         self.stamina = clamp(self.stamina, 0, Player.stamina)
@@ -638,16 +669,16 @@ class Player(Mobile_sprite):
         vertical = [keys[move["forward"]], keys[move["backward"]]]
         horizontal = [keys[move["left"]], keys[move["right"]]]
 
-        self.newaction = "player_idle"
+        self.new_reel = ("mobile_sprites", "player_idle")
         if sum(vertical) == 1:
             unit_vel += vertical[0] * vec(0, -1)  # up
             unit_vel += vertical[1] * vec(0, 1)  # down
-            self.newaction = "player_swimming"
+            self.new_reel = ("mobile_sprites", "player_swimming")
 
         if sum(horizontal) == 1:
             unit_vel += horizontal[0] * vec(-1, 0)  # left
             unit_vel += horizontal[1] * vec(1, 0)  # right
-            self.newaction = "player_swimming"
+            self.new_reel = ("mobile_sprites", "player_swimming")
 
         self.vel = normalise(unit_vel) * Player.runspeed
         self.direction = normalise(unit_vel) if unit_vel else self.direction
@@ -665,7 +696,7 @@ class Player(Mobile_sprite):
         runspeed = 0
         self.vel = vec(0, 0)
         # TODO: Option to invert mouse y axis
-        self.newaction = "player_swimming"
+        self.new_reel = ("mobile_sprites", "player_swimming")
 
         scrollH, _ = self.get_mouse_rotation()
         self.direction = self.direction.rotate(scrollH)
@@ -688,9 +719,9 @@ class Player(Mobile_sprite):
 
         if self.vel:
             self.vel = normalise(self.vel) * runspeed
-            self.newaction = "player_swimming"
+            self.new_reel = ("mobile_sprites", "player_swimming")
         else:
-            self.newaction = "player_idle"
+            self.new_reel = ("mobile_sprites", "player_idle")
 
         if keys[dash_key]:
             self.dash()
@@ -703,7 +734,7 @@ class Player(Mobile_sprite):
             self.vel *= 1.5
             # self.stamina -= interval_trigger(self.game.elapsed_time, 0.2, self.game.dt) * 5
             self.increment_stamina(-5)
-            self.newaction = 'player_rush'
+            self.new_reel = ("mobile_sprites", "player_rush")
 
     def increment_stamina(self, factor=-1):
         """Recover stamina at fixed rate."""
@@ -749,8 +780,8 @@ class Player(Mobile_sprite):
 
                 if self.ammo[self.current_weapon] > 0:
                     #  TODO: vary missile velocity marginally
-                    missile = self.game.objectpools[self.current_weapon].borrow_object()
-                    missile.activate(self)
+                    self.game.objectpools[self.current_weapon].borrow_object(self.pos.x, self.pos.y)
+                    # missile.activate(self)
 
                     self.ammo[self.current_weapon] -= 1
                     choice(self.game.ambient_sounds[self.current_weapon]).play()
@@ -771,7 +802,7 @@ class Player(Mobile_sprite):
                 if sprite.refkey == 'mine':
                     displacement = vec(sprite.pos) - vec(self.pos)
                     if displacement.length() < sprite.affect_rad:
-                        sprite.trigger()  # if player within affect_rad activates mine countdown timer
+                        sprite.trigger()  # player within affect_rad activates mine countdown timer
 
     def collide_pick_up(self):
         # TODO Object pool for pickups
@@ -804,7 +835,7 @@ class Player(Mobile_sprite):
             self.shoot(keys)
 
         else:
-            self.newaction = "player_hurt"
+            self.new_reel = ("mobile_sprites", "player_hurt")
             if self.continuous_collision_detection(0, 'platforms', self.hitrect, self.vel):
                 self.vel.x = 0
             # if no collision detected for hitrect check collision for sprite rect where player is adjacent to the wall
@@ -816,11 +847,11 @@ class Player(Mobile_sprite):
         self.collide_mine()
         self.collide_enemy()
 
-        self.apply_clamps()
+        self.clamp_hitpoints()
         self.death()
 
-        self.change_action(self.game.mobile_sprite_images, self.newaction)  # change self.actionvar to new action
-        self.current_animation = self.game.mobile_sprite_images[self.actionvar]
+        self.switch_reel(self.new_reel)  # change self.actionvar to new action
+        # self.current_animation = self.game.mobile_sprite_images[self.actionvar]
         # print(self.pos)
 
 
@@ -828,7 +859,7 @@ class Enemy(Mobile_sprite):
     _layer = 2
     num_of_mobs = 0
     mob_damage = 2  # deducted from player health (damage inflicted)
-    antiGrav = 0.8  # constant of accn which repels mobs away from each other within avoid_rad
+    antiGrav = 0.4  # constant of accn which repels mobs away from each other within avoid_rad
     hitpoints = 10
     deathanimation = 'enemydeath'
 
@@ -841,10 +872,10 @@ class Enemy(Mobile_sprite):
         super().__init__(game, x, y)
         self.spawn_pos = vec(x, y)
 
-        self.current_animation = game.mobile_sprite_images[self.refkey]
+        # self.current_animation = game.images['mobile_sprites'][self.refkey]
         self.refresh_rate = 0.2  # rate animation changes slide (0.5 - changes twice per second)
 
-        self.interval = randrange(1000, 2000) / 1000  # set interval for each mob instance between 1-2 seconds; find new target (idle_swim), increase/ decrease target buffer for less predictable mob movement
+        self.interval = randrange(1000, 2000) / 1000  # set interval for each mob instance between 1-2 seconds; find new target (on_patrol), increase/ decrease target buffer for less predictable mob movement
 
         # initialise target position and target_vector
         self.target_buffer = 2 * self.game.map.tilesize  # buffer zone which Mobs target rather than a single point
@@ -901,7 +932,7 @@ class Enemy(Mobile_sprite):
                         return True
         return False
 
-    def idle_swim(self):
+    def on_patrol(self):
         """ Swim towards random points (targets) on screen when not chasing player, other mobs etc"""
         # get new random target if interval triggered or mob has reached its current target
         switch_target = (
@@ -935,7 +966,7 @@ class Enemy(Mobile_sprite):
             target = target_sprite.pos
         # if passive mode
         elif self.modes["passive"]:
-            target = self.idle_swim()
+            target = self.on_patrol()
 
         return target
 
@@ -957,9 +988,9 @@ class Enemy(Mobile_sprite):
         if self.hitpoints <= 0:
             choice(self.game.ambient_sounds['mob_death']).play()
             self.direction = vec(1, 0)
+            self.new_reel = ("effects", self.__class__.deathanimation)
             self.remove(self.game.map.layers['enemies'][self.gridref])
             self.add(self.game.hold_sprites)
-            self.change_action(self.game.effects_images, self.__class__.deathanimation)  # change self.actionvar to new action
 
     def set_mode(self, modes: dict, active_mode: str) -> dict:
         """ Set active_mode True and other modes to False"""
@@ -980,8 +1011,9 @@ class Enemy(Mobile_sprite):
         self.get_target_vector()  # get resultant target vector from mob to player
         self.chase_target()  # Each enemy child class has unique chase_target method
         self.apply_mesh_vector('anti_g')  # add anti_g velocity components to current self.vel
-        self.avoid_mobs()
+        # self.avoid_mobs()
         self.death()
+        self.switch_reel(self.new_reel)  # change self.actionvar to new action
 
 
 class Daddyfish(Enemy):
@@ -1166,3 +1198,56 @@ class Spinefish(Dartfish):
 
         self.vel = Spinefish.vel
         self.hitpoints = 20
+
+
+class HumanMob(Enemy):
+
+    _layer = 2  # draw order
+    map_layer = 'enemies'
+    refkey = 'humanmob'
+
+    runspeed = 4
+    hitpoints = 5
+
+    mass = 20
+
+    def __init__(self, game, x, y):
+
+        super().__init__(game, x, y)
+        self.accn = 0.3  # acceleration
+        self.vel = vec(0, 0)
+        self.territory_rad = 5 * self.game.map.gridwidth
+        self.target_player_rad = 0.05 * self.game.map.gridwidth
+        self.travel_direction = 1  # switch between -1, 1 to move in opposite direction
+
+    def handle_platform_collision(self, axis):
+
+        self.discrete_collision_detection(axis, 'platforms')
+
+    def on_patrol(self):
+
+        switch_target = (
+            (self.target - self.pos).length_squared() < self.hitrect.width ** 2)
+
+        if switch_target:
+            self.travel_direction *= -1
+
+        targetx = self.spawn_pos.x  # patrol along y - axis
+        targety = self.spawn_pos.y + (self.travel_direction * 0.2 * self.territory_rad)
+        # Limit target to within map extents
+        targetx = clamp(targetx, self.game.map.gridwidth, self.game.map.width - self.game.map.gridwidth)
+        targety = clamp(targety, self.game.map.gridheight, self.game.map.height - self.game.map.gridheight)
+        target = vec(targetx, targety)
+
+        return target
+
+    def chase_target(self):
+        # self.new_reel = ("mobile_sprites", "humanmob_swimming")
+        self.vel = self.runspeed * self.target_vec.normalize()
+        self.direction = normalise(self.vel)
+
+    def aim_weapon(self):
+        self.new_reel = ("mobile_sprites", "human_mob")
+
+    def shoot(self):
+        pass

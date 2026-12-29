@@ -6,14 +6,14 @@ logger = logging.getLogger(__name__)
 # --- CAMERA ---
 
 
-def camera_lerp(lerp_factor):
+def log_camera_lerp(lerp_factor):
 
     if not (0 < lerp_factor <= 1):
         logger.warning(f"[CAMERA] lerp_factor abnormal ({lerp_factor}) — expected 0 < f ≤ 1")
 
 
-def detectNan_infinite_drift(pos, old_pos):
-    # Detect NaN / infinite drift
+def log_infinite_drift(pos, old_pos):
+    """Detect NaN / infinite drift"""
     if not (pos.x == pos.x and pos.y == pos.y):  # NaN check
         logger.warning(f"[CAMERA] NaN position detected after update: {pos}")
         pos.update(0, 0)
@@ -26,7 +26,7 @@ def detectNan_infinite_drift(pos, old_pos):
 
 # --- PERFORMANCE ---
 
-def performance_FPS_monitoring(FPS):
+def log_FPS_monitoring(FPS):
     """ Raise warning if FPS below thresholds, adaptive rendering triggered"""
     if FPS < 20:
         logger.warning(f"[PERF] Critical low FPS: {FPS:.1f}")
@@ -36,7 +36,7 @@ def performance_FPS_monitoring(FPS):
 
 # --- IMAGES ---
 
-def check_sprite_size(images, tilesize):
+def log_sprite_size(images, tilesize):
     """ Check sprite images are a multiple of half a tilesize"""
 
     for name, img_list in images.items():
@@ -52,19 +52,19 @@ def check_sprite_size(images, tilesize):
 
 # --- SPRITES ---
 
-def check_valid_grid(gridref, sprite, grid_coords):
+def log_valid_grid(gridref, sprite, grid_coords):
     """ Check grid sprite reassigned exist within map confines"""
     if gridref not in grid_coords:
         logger.warning(f"[GRID] For sprite {sprite} gridref {gridref} does not exist")
 
 
-def check_extreme_vel(sprite):
+def log_extreme_vel(sprite):
     """ Return warning if sprite vel exceeds threshold collision detection can't handle"""
     if sprite.vel.length() > 300:
         logger.warning(f"[PHYSICS] Extreme velocity on {sprite}: {sprite.vel}")
 
 
-def left_map_bounds(sprite, game_map):
+def log_left_map_bounds(sprite, game_map):
     """ Warning if sprite leaves map boundaries"""
 
     if not 0 < sprite.pos.x < game_map.width:
@@ -73,14 +73,14 @@ def left_map_bounds(sprite, game_map):
         logger.warning(f"[WORLD] {sprite} out of map bounds at {sprite.pos.y}.")
 
 
-def check_hitrect_position(sprite):
+def log_hitrect_position(sprite):
     if sprite.hitrect.center != sprite.pos + (sprite.direction * sprite.HRoffset):
         logger.warning(f"[WARNING] sprite {sprite} and hitrect out of sync")
 
 
 # --- Object pooling --- ~
 
-def check_sprite_groups(sprite_obj, pool):
+def log_sprite_groups(sprite_obj, pool):
 
     """
     Ensure the sprite belongs ONLY to the object pool group.
